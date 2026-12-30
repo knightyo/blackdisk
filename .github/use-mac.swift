@@ -191,10 +191,12 @@ run("/bin/chmod", "311", trash)
 finder.activate()
 sleep(1)
 NSRunningApplication(processIdentifier: pid)?.activate()
+check("a closed Trash gets another button", wait(8) { find("AXButton", "Open Trash") } != nil)
+// Finder may always look inside, so it is open again for the click
+run("/bin/chmod", "700", trash)
 click("Open Trash", exact: true)
 check("Finder opens the Trash", inFinder("Trash"))
 shot("10-open-trash")
-run("/bin/chmod", "700", trash)
 NSRunningApplication(processIdentifier: pid)?.activate()
 sleep(1)
 
