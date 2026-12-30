@@ -3,17 +3,23 @@
 //! Every file costs 16 bytes plus its name. The entries of a folder sit next to
 //! each other, so a folder only needs to know where its block starts.
 
+#[cfg(any(all(unix, not(target_os = "macos")), test))]
+mod ext4;
 #[cfg_attr(unix, path = "list_unix.rs")]
 mod list;
 #[cfg(windows)]
 mod mft;
+mod send;
 mod snapshot;
 mod tree;
 
 #[cfg(all(unix, not(target_os = "macos")))]
+pub use ext4::{is_fast, scan as scan_fast};
+#[cfg(all(unix, not(target_os = "macos")))]
 pub use list::{Mount, mounts};
 #[cfg(windows)]
 pub use mft::{scan as scan_fast, scan_volume};
+pub use send::{receive, send, send_progress};
 pub use snapshot::{Grown, Snapshot, WORTH};
 pub use tree::{NONE, Removed, Tree};
 
@@ -25,14 +31,18 @@ use tree::{Dir, Node};
 /// Between the parts of a path: `\` on Windows, `/` elsewhere
 pub const SEP: char = std::path::MAIN_SEPARATOR;
 
-/// Only Windows has a list of all files that can be read at once.
-#[cfg(unix)]
+/// Apple keeps the list of all files on a Mac to itself.
+#[cfg(target_os = "macos")]
 pub fn scan_fast(_: &str, _: &Progress) -> Option<Tree> {
     None
 }
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
 pub fn scan_volume(_: &str, _: &str, _: &Progress) -> Option<Tree> {
     None
+}
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn scan_volume(device: &str, root: &str, progress: &Progress) -> Option<Tree> {
+    ext4::scan_volume(device, root, &[], progress)
 }
 
 /// Set on links to somewhere else (junctions, symlinks). Following them would
@@ -62,7 +72,7 @@ struct Shared {
 }
 
 /// Scans `root` (for example `C:\`, `D:\Games` or `/home`). Returns `None` when cancelled.
-/// A whole drive goes the fast way when that is possible, see `mft.rs`.
+/// A whole drive goes the fast way when that is possible, see `mft.rs` and `ext4.rs`.
 pub fn scan(root: &str, progress: &Progress) -> Option<Tree> {
     if let Some(tree) = scan_fast(root, progress) {
         return Some(tree);
@@ -93,22 +103,25 @@ pub fn scan_with(root: &str, progress: &Progress, threads: usize) -> Option<Tree
         return None;
     }
 
-    let Shared { mut tree, mut ids, .. } = shared.into_inner().unwrap();
-    // A hard-linked file takes up space once, so only one name keeps the size: the one
-    // with the lowest rank, or every scan would give it to another folder
+    let Shared { mut tree, ids, .. } = shared.into_inner().unwrap();
+    count_once(&mut tree, ids);
+    tree.finish();
+    Some(tree)
+}
+
+/// A hard-linked file takes up space once, so only one name keeps the size: the one with
+/// the lowest rank, or every scan would give it to another folder. Takes (file id, rank, node).
+fn count_once(tree: &mut Tree, mut ids: Vec<(i64, u32, u32)>) {
     ids.sort_unstable();
     for pair in ids.windows(2) {
         if pair[0].0 == pair[1].0 {
             tree.nodes[pair[1].2 as usize].size = 0;
         }
     }
-    drop(ids);
-    tree.finish();
-    Some(tree)
 }
 
-fn hash(start: u32, text: &[Unit]) -> u32 {
-    text.iter().fold(start, |h, &c| (h ^ c as u32).wrapping_mul(0x0100_0193))
+fn hash<T: Copy + Into<u32>>(start: u32, text: &[T]) -> u32 {
+    text.iter().fold(start, |h, &c| (h ^ c.into()).wrapping_mul(0x0100_0193))
 }
 
 /// How deep a folder is, and a number that stands for its path.

@@ -2,6 +2,8 @@
 
 #[cfg_attr(unix, path = "trash.rs")]
 mod bin;
+#[cfg(target_os = "linux")]
+mod helper;
 mod history;
 mod protect;
 #[cfg_attr(windows, path = "windows.rs")]
@@ -225,6 +227,14 @@ async fn pick_folder(window: tauri::WebviewWindow) -> Option<String> {
     rfd::AsyncFileDialog::new().set_parent(&window).pick_folder().await.map(|f| f.path().to_string_lossy().into_owned())
 }
 
+fn read(root: &str, progress: &Progress) -> Option<Tree> {
+    #[cfg(target_os = "linux")]
+    if let Some(tree) = helper::scan(root, progress) {
+        return Some(tree);
+    }
+    scanner::scan(root, progress)
+}
+
 /// Resolves to false when the scan was cancelled.
 #[tauri::command]
 async fn scan(app: State<'_, App>, root: String, progress: Channel<(u64, u64)>) -> Reply<bool> {
@@ -239,7 +249,7 @@ async fn scan(app: State<'_, App>, root: String, progress: Channel<(u64, u64)>) 
     let folder = root.clone();
     let job = tauri::async_runtime::spawn_blocking(move || {
         let shared = state.clone();
-        let scan = std::thread::spawn(move || scanner::scan(&folder, &shared));
+        let scan = std::thread::spawn(move || read(&folder, &shared));
         let mut told = std::time::Instant::now();
         while !scan.is_finished() {
             // The readers may still be waiting for the disk; they stop by themselves
@@ -491,8 +501,12 @@ async fn install_update(app: State<'_, App>, progress: Channel<u64>) -> Reply<()
     update.download_and_install(step, || {}).await.map_err(|e| format!("The update didn't work: {e}"))
 }
 
+/// Whether scans are as fast as they can be. If not, there is a button for it.
 #[tauri::command]
 fn is_admin() -> bool {
+    #[cfg(target_os = "linux")]
+    return !helper::was_refused();
+    #[cfg(not(target_os = "linux"))]
     system::is_admin()
 }
 
@@ -504,6 +518,8 @@ fn restart_as_admin(handle: AppHandle) {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    helper::take_over();
     if !system::before_window() {
         return;
     }

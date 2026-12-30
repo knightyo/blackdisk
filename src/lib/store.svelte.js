@@ -137,6 +137,8 @@ class Store {
     };
     try {
       const done = await invoke("scan", { root: source.path, progress });
+      // Linux asks for the password during the scan
+      invoke("is_admin").then((admin) => (this.admin = admin));
       if (!done) {
         this.scanning = null;
         return this.go("home");
@@ -259,8 +261,16 @@ class Store {
     invoke("reveal", { id }).catch((e) => this.say(String(e)));
   }
 
-  asAdmin() {
-    invoke("restart_as_admin").catch((e) => this.say(String(e)));
+  async asAdmin() {
+    try {
+      await invoke("restart_as_admin");
+    } catch (error) {
+      return this.say(String(error));
+    }
+    if (OS !== "linux") return;
+    this.admin = await invoke("is_admin");
+    if (this.view !== "home" && this.source) this.scan(this.source);
+    else this.say("Press Scan, you'll be asked for your password");
   }
 }
 

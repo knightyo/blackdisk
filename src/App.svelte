@@ -10,7 +10,7 @@
   import Tree from "./lib/Tree.svelte";
   import Types from "./lib/Types.svelte";
   import { folderOf, last, number, size } from "./lib/format.js";
-  import { BIN, OS, REVEAL } from "./lib/os.js";
+  import { BIN, FASTER, OS, REVEAL } from "./lib/os.js";
   import { EASE } from "./lib/rings.js";
   import { store } from "./lib/store.svelte.js";
 
@@ -105,8 +105,8 @@
       <Icon name={store.motion ? "pause" : "play"} /><span class="tip">Animations {store.motion ? "on" : "off"}</span>
     </button>
     {#if !store.admin}
-      <button class="extra" aria-label="Restart as admin for much faster scans" onclick={() => store.asAdmin()}>
-        <Icon name="shield" /><span class="tip">Restart as admin for much faster scans</span>
+      <button class="extra" aria-label={FASTER} onclick={() => store.asAdmin()}>
+        <Icon name="shield" /><span class="tip">{FASTER}</span>
       </button>
     {/if}
   </div>

@@ -208,7 +208,9 @@ fn a_file_with_several_names_always_counts_in_the_same_place() {
 #[cfg(unix)]
 #[test]
 fn a_whole_drive_stays_on_that_drive() {
+    let start = std::time::Instant::now();
     let t = scan("/", &Progress::default()).unwrap();
+    println!("scanned in {:.1} s", start.elapsed().as_secs_f64());
     // A Mac has the system and your files on two volumes, and df only looks at one
     let volumes: &[&str] = if cfg!(target_os = "macos") { &["/", "/System/Volumes/Data"] } else { &["/"] };
     let df = std::process::Command::new("df").arg("-kP").args(volumes).output().unwrap();

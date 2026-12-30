@@ -64,8 +64,16 @@ pub struct Mount {
     pub source: String,
     pub kind: String,
     /// Which folder of the drive is shown, `/` for all of it
-    inner: String,
+    pub(crate) inner: String,
     pub point: String,
+}
+
+#[cfg(not(target_os = "macos"))]
+impl Mount {
+    /// All of a drive, not just a folder of it.
+    pub fn is_whole(&self) -> bool {
+        self.inner == "/"
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -136,6 +144,9 @@ pub fn push_name(names: &mut Vec<u8>, name: &[u8]) {
 
 pub struct Lister<'a> {
     place: &'a Place,
+    /// For the answers of macOS, which start at whole steps of 8 bytes
+    #[cfg(target_os = "macos")]
+    space: Vec<u64>,
 }
 
 impl<'a> Lister<'a> {
@@ -149,11 +160,23 @@ impl<'a> Lister<'a> {
             // SAFETY: three numbers; "dataless files" (3), this thread (1), leave them (1).
             unsafe { setiopolicy_np(3, 1, 1) };
         }
-        Self { place }
+        Self {
+            place,
+            #[cfg(target_os = "macos")]
+            space: vec![0; 1 << 14],
+        }
     }
 
     /// Returns false when the folder could not be opened.
     pub fn each(&mut self, path: &[u8], mut f: impl FnMut(Entry)) -> bool {
+        #[cfg(target_os = "macos")]
+        if let Some(opened) = self.many(path, &mut f) {
+            return opened;
+        }
+        self.one_by_one(path, f)
+    }
+
+    fn one_by_one(&self, path: &[u8], mut f: impl FnMut(Entry)) -> bool {
         let Ok(list) = fs::read_dir(OsStr::from_bytes(if path.is_empty() { b"/" } else { path })) else { return false };
         for entry in list {
             let Ok(entry) = entry else { break };
@@ -165,6 +188,129 @@ impl<'a> Lister<'a> {
             f(Entry { name, size: about.blocks() * 512, id, dir, enter: dir && self.place.holds(about.dev(), path, name) });
         }
         true
+    }
+
+    /// Asks macOS for everything in a folder with all sizes at once, instead of for each
+    /// file. `None` when this drive can't do that.
+    #[cfg(target_os = "macos")]
+    fn many(&mut self, path: &[u8], f: &mut impl FnMut(Entry)) -> Option<bool> {
+        use std::os::fd::AsRawFd;
+        /// What to tell: name, drive, kind, number, trouble; whether something is mounted
+        /// on a folder; how many names a file has and the space it takes
+        const WANTED: [u32; 6] = [5, 0x8000_0000 | 0x2000_0000 | 0x0200_0000 | 1 | 2 | 8, 0, 4, 1 | 4, 0];
+        unsafe extern "C" {
+            fn getattrlistbulk(folder: i32, wanted: *const u32, space: *mut u64, len: usize, options: u64) -> i32;
+        }
+        let Ok(folder) = fs::File::open(OsStr::from_bytes(if path.is_empty() { b"/" } else { path })) else { return Some(false) };
+        let mut first = true;
+        loop {
+            // SAFETY: `WANTED` has the layout of `attrlist` (two times 16 bits, of which the
+            // second is zero, then five times 32), and it writes no more than the length.
+            let count = unsafe { getattrlistbulk(folder.as_raw_fd(), WANTED.as_ptr(), self.space.as_mut_ptr(), self.space.len() * 8, 0) };
+            if count <= 0 {
+                return if count < 0 && first { None } else { Some(true) };
+            }
+            first = false;
+            // SAFETY: the same memory, seen as plain bytes.
+            let mut rest = unsafe { std::slice::from_raw_parts(self.space.as_ptr().cast::<u8>(), self.space.len() * 8) };
+            for _ in 0..count {
+                let len = u32::from_ne_bytes(rest.get(..4)?.try_into().ok()?) as usize;
+                let one = rest.get(..len)?;
+                rest = &rest[len..];
+                let Some(e) = Told::read(one) else { continue };
+                let dir = e.kind == 2;
+                // What is mounted on a folder has another number than the folder itself
+                let device = || if e.mounted { fs::symlink_metadata(OsStr::from_bytes(&[path, b"/", e.name].concat())).map_or(0, |m| m.dev()) } else { e.device };
+                let id = if !dir && e.names > 1 { (e.id ^ e.device.rotate_left(40)) as i64 } else { 0 };
+                f(Entry { name: e.name, size: e.size, id, dir, enter: dir && self.place.holds(device(), path, e.name) });
+            }
+        }
+    }
+}
+
+/// What macOS tells about one thing in a folder.
+#[cfg(target_os = "macos")]
+struct Told<'a> {
+    name: &'a [u8],
+    device: u64,
+    kind: u32,
+    id: u64,
+    mounted: bool,
+    names: u32,
+    size: u64,
+}
+
+#[cfg(target_os = "macos")]
+impl<'a> Told<'a> {
+    /// The parts come in a fixed order, but only those that could be told.
+    fn read(b: &'a [u8]) -> Option<Self> {
+        let number = |at: usize| Some(u32::from_ne_bytes(b.get(at..at + 4)?.try_into().ok()?));
+        let (common, folder, file) = (number(4)?, number(12)?, number(16)?);
+        let mut at = 24;
+        let mut take = |there: bool, bytes: usize| {
+            let start = at;
+            at += if there { bytes } else { 0 };
+            there.then_some(start)
+        };
+        if let Some(at) = take(common & 0x2000_0000 != 0, 4)
+            && number(at)? != 0
+        {
+            return None;
+        }
+        let name = take(common & 1 != 0, 8)?;
+        let start = name.checked_add_signed(number(name)? as i32 as isize)?;
+        // It ends with a zero, which is counted too
+        let name = b.get(start..start + (number(name + 4)? as usize).checked_sub(1)?)?;
+        let device = take(common & 2 != 0, 4).and_then(number).map_or(0, |d| d as i32 as u64);
+        let kind = take(common & 8 != 0, 4).and_then(number)?;
+        let long = |at: usize| Some(number(at)? as u64 | (number(at + 4)? as u64) << 32);
+        let id = take(common & 0x0200_0000 != 0, 8).and_then(long).unwrap_or(0);
+        let mounted = take(folder & 4 != 0, 4).and_then(number).is_some_and(|s| s & 1 != 0);
+        let names = take(file & 1 != 0, 4).and_then(number).unwrap_or(1);
+        let size = take(file & 4 != 0, 8).and_then(long).unwrap_or(0);
+        Some(Self { name, device, kind, id, mounted, names, size })
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod mac_tests {
+    use super::*;
+
+    /// The quick way has to say the same as asking about every file.
+    #[test]
+    fn both_ways_agree() {
+        let place = Place::new("/");
+        let mut lister = Lister::new(&place);
+        let home = std::env::var("HOME").unwrap();
+        let mut stack: Vec<Vec<u8>> = ["", "/dev", "/Applications", "/usr", "/private/var", "/Library", "/System/Library/CoreServices", "/System/Volumes", "/Volumes", &home].map(|p| p.as_bytes().to_vec()).to_vec();
+        stack.reverse();
+        let (mut seen, mut other, mut examples) = (0, 0, Vec::new());
+        while let Some(path) = stack.pop() {
+            if seen > 400_000 {
+                break;
+            }
+            let mut all = [Vec::new(), Vec::new()];
+            let keep = |to: &mut Vec<(Vec<u8>, u64, i64, bool, bool)>, e: Entry| to.push((e.name.to_vec(), if e.dir { 0 } else { e.size }, e.id, e.dir, e.enter));
+            let a = lister.one_by_one(&path, |e| keep(&mut all[0], e));
+            let b = lister.many(&path, &mut |e| keep(&mut all[1], e)).expect("possible here");
+            assert_eq!(a, b, "{}", String::from_utf8_lossy(&path));
+            let [mut slow, mut quick] = all;
+            slow.sort();
+            quick.sort();
+            seen += slow.len();
+            if slow != quick {
+                let odd: Vec<_> = slow.iter().filter(|e| !quick.contains(e)).chain(quick.iter().filter(|e| !slow.contains(e))).collect();
+                other += odd.len();
+                examples.extend(odd.iter().take(4).map(|e| format!("{}/{} {:?}", String::from_utf8_lossy(&path), String::from_utf8_lossy(&e.0), (e.1, e.2, e.3, e.4))));
+            }
+            if !path.is_empty() {
+                stack.extend(slow.iter().filter(|e| e.4).map(|e| [&path[..], b"/", &e.0].concat()));
+            }
+        }
+        println!("{seen} things, {other} differences");
+        examples.iter().take(30).for_each(|e| println!("    {e}"));
+        // Something is always being written on a running Mac
+        assert!(seen > 100_000 && other < 60);
     }
 }
 

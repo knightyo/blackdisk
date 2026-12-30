@@ -282,6 +282,8 @@ fn ask_finder(landed: &str, original: &str) -> Answer<()> {
     // The Trash gives a second thing with the same name another one. Finder writes : as /
     let name = to.file_name().filter(|n| Some(*n) != from.file_name()).map(|n| n.to_string_lossy().replace(':', "/")).unwrap_or_default();
     let ran = std::process::Command::new("/usr/bin/osascript").args(["-e", SCRIPT, landed, folder, &name]).output();
+    #[cfg(test)]
+    println!("Finder: {ran:?}");
     if ran.is_ok_and(|o| o.status.success()) && fs::symlink_metadata(to).is_ok() {
         Ok(())
     } else {

@@ -1,6 +1,7 @@
 <script>
   import Icon from "./Icon.svelte";
   import { size } from "./format.js";
+  import { FASTER } from "./os.js";
   import { store } from "./store.svelte.js";
 
   const ticks = Array.from({ length: 101 }, (_, i) => i);
@@ -34,7 +35,7 @@
       <button class="btn" onclick={() => store.pickFolder()}>Choose</button>
     </div>
     {#if !store.admin}
-      <button class="admin" onclick={() => store.asAdmin()}><Icon name="shield" />Restart as admin to scan a whole drive in seconds</button>
+      <button class="admin" onclick={() => store.asAdmin()}><Icon name="shield" />{FASTER}</button>
     {/if}
   </div>
 </div>

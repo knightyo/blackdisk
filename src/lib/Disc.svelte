@@ -4,7 +4,7 @@
   import Icon from "./Icon.svelte";
   import { files, number, percent, size } from "./format.js";
   import { DIM, Rings, css } from "./rings.js";
-  import { OS } from "./os.js";
+  import { OS, UNLOCK } from "./os.js";
   import { grab, store } from "./store.svelte.js";
 
   let rings;
@@ -200,7 +200,7 @@
       {/if}
       {#if cur.unreadable && (!store.admin || OS === "mac")}
         <button class="hint" onclick={() => store.asAdmin()}>
-          <Icon name="shield" />{number(cur.unreadable)} locked {cur.unreadable === 1 ? "folder" : "folders"} not counted, {OS === "mac" ? "allow full disk access" : "restart as admin"}
+          <Icon name="shield" />{number(cur.unreadable)} locked {cur.unreadable === 1 ? "folder" : "folders"} not counted, {UNLOCK}
         </button>
       {/if}
     {/if}

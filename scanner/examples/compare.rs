@@ -1,6 +1,6 @@
 //! Scans a drive both ways and reports every difference. Needs administrator rights.
-//! compare.exe C:\ report.txt
-use scanner::{Progress, Tree};
+//! compare.exe C:\ report.txt, or compare / report.txt
+use scanner::{Progress, SEP, Tree};
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::time::Instant;
@@ -10,10 +10,10 @@ fn gb(b: u64) -> f64 {
 }
 
 fn files(t: &Tree) -> HashMap<String, u64> {
-    let (mut all, mut stack) = (HashMap::new(), vec![(0, t.path(0).trim_end_matches('\\').to_string())]);
+    let (mut all, mut stack) = (HashMap::new(), vec![(0, t.path(0).trim_end_matches(SEP).to_string())]);
     while let Some((n, path)) = stack.pop() {
         for c in t.children(n) {
-            let sub = format!("{path}\\{}", t.name(c));
+            let sub = format!("{path}{SEP}{}", t.name(c));
             if t.is_dir(c) { stack.push((c, sub)) } else { all.insert(sub, t.size(c)); }
         }
     }
@@ -24,6 +24,12 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let (root, file) = (args.next().unwrap(), args.next().unwrap());
     let mut out = String::new();
+    if std::env::var("ONLY").is_ok_and(|o| o == "normal") {
+        let start = Instant::now();
+        let slow = scanner::scan_with(&root, &Progress::default(), 16).unwrap();
+        std::fs::write(file, format!("normal: {:.2} s, {} files\n", start.elapsed().as_secs_f64(), slow.files(0))).unwrap();
+        return;
+    }
     for _ in 0..2 {
         let start = Instant::now();
         let entries = scanner::scan_fast(&root, &Progress::default()).map_or(0, |t| t.len());

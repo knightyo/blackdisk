@@ -112,14 +112,16 @@ pub fn serial(_: &str) -> u32 {
     0
 }
 
-/// There is no faster scan to get with more rights here.
+/// The app itself never runs with more rights here.
 pub fn is_admin() -> bool {
     true
 }
 
 /// On a Mac, the page in System Settings that lets an app see everything. False,
-/// because the app stays open.
+/// because the app stays open. On Linux the next scan asks for the password.
 pub fn ask_for_access() -> bool {
+    #[cfg(target_os = "linux")]
+    crate::helper::ask_again();
     if cfg!(target_os = "macos") {
         let _ = Command::new("open").arg("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles").status();
     }

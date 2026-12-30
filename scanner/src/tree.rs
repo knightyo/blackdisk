@@ -97,11 +97,25 @@ impl Tree {
                 }
             }
         }
-        self.order = (0..self.dirs.len() as u32).filter(|&d| self.dirs[d as usize].count > 0).collect();
-        self.order.sort_unstable_by_key(|&d| self.dirs[d as usize].first);
+        self.set_order();
         self.nodes.shrink_to_fit();
         self.dirs.shrink_to_fit();
         self.names.shrink_to_fit();
+    }
+
+    fn set_order(&mut self) {
+        self.order = (0..self.dirs.len() as u32).filter(|&d| self.dirs[d as usize].count > 0).collect();
+        self.order.sort_unstable_by_key(|&d| self.dirs[d as usize].first);
+    }
+
+    /// The rest of what `finish` does, for a tree that was finished somewhere else. False
+    /// when the entries of the folders don't follow each other without gaps.
+    pub(crate) fn received(&mut self) -> bool {
+        self.root = self.name(0).to_string();
+        self.fast = true;
+        self.set_order();
+        let end = self.order.iter().map(|&d| &self.dirs[d as usize]).try_fold(1, |at, d| (d.first == at).then_some(at + d.count));
+        end == Some(self.nodes.len() as u32)
     }
 
     pub fn contains(&self, id: u32) -> bool {
