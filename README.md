@@ -147,6 +147,9 @@ each day for a week and the first of each week for five weeks. Scans with and wi
 memory. `--in-process-gpu` and `NetworkServiceInProcess2` keep two helper processes inside the main one, about 15 MB less.
 Because of that, nothing large on screen uses a CSS `backdrop-filter`: the glass is painted, and only the small windows on top really blur.
 
+On Windows, WebView2 is asked to use less memory when another window has been in front for a few seconds, and to use what it needs when you
+come back. If you only minimize Blackdisk, that saves little for now.
+
 </details>
 
 <details>
