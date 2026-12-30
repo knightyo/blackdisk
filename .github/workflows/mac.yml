@@ -1,0 +1,44 @@
+# Only while working on the Mac version: builds the app and uses it
+name: Mac
+
+on:
+  push:
+    branches: [mac-app]
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: mac-app-${{ github.sha }}
+          restore-keys: mac-app-
+      - run: npm ci
+      - run: npx tauri build --bundles app
+      - name: Use the app
+        run: |
+          mkdir -p shots "$HOME/blackdisk-test"
+          head -c 400000000 /dev/urandom > "$HOME/blackdisk-test/blackdisk-film.mkv"
+          head -c 90000000 /dev/urandom > "$HOME/blackdisk-test/second.bin"
+          swiftc .github/use-mac.swift -o use-mac
+          open src-tauri/target/release/bundle/macos/Blackdisk.app
+          sleep 4
+          ./use-mac "$(pgrep -x blackdisk)" "$HOME/blackdisk-test"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Pictures-macOS
+          if-no-files-found: ignore
+          path: shots
