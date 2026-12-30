@@ -59,12 +59,14 @@ jobs:
       - name: Build the app
         run: npx tauri build ${{ matrix.args }}
 
-      - name: Use the app on Linux
+      - name: Install the .deb and use the app on Linux
         if: runner.os == 'Linux'
         run: |
+          sudo apt-get install -y ./src-tauri/target/release/bundle/deb/*.deb
+          cat /usr/share/applications/Blackdisk.desktop; dpkg -L blackdisk
           mkdir -p shots big/films && head -c 300M /dev/urandom > big/films/film.mkv
           cat > use.sh <<'END'
-          src-tauri/target/release/blackdisk & app=$!
+          /usr/bin/blackdisk & app=$!
           for i in $(seq 40); do win=$(xdotool search --name '^Blackdisk$' | tail -1) && [ -n "$win" ] && break; sleep 0.5; done
           look() { xdotool mousemove $1 $2 click 1; sleep $3; import -window root shots/$4.png; }
           sleep 6; import -window root shots/1-home.png
@@ -76,6 +78,12 @@ jobs:
           ps -o rss,comm -e | grep -iE 'blackdisk|webkit' || true
           kill -0 $app
           kill $app
+          sleep 2
+          file=$(ls src-tauri/target/release/bundle/appimage/*.AppImage); chmod +x "$file"
+          "$file" --appimage-extract-and-run & sleep 12
+          import -window root shots/7-appimage.png
+          xdotool search --name '^Blackdisk$'
+          pkill -x blackdisk || true
           END
           dbus-run-session -- xvfb-run -a -s "-screen 0 1240x800x24" bash use.sh
       - name: Open the app on a Mac

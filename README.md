@@ -1,15 +1,15 @@
 <p align="center"><img src="docs/banner.webp" alt="Blackdisk: see what fills your drive" width="100%"></p>
 
 <p align="center">
-  <a href="https://github.com/Aydinhodev/blackdisk/releases/latest"><b>Download for Windows</b></a>
+  <a href="https://github.com/Aydinhodev/blackdisk/releases/latest"><b>Download for Windows and Linux</b></a>
   &nbsp;·&nbsp; <a href="#what-it-does">What it does</a>
   &nbsp;·&nbsp; <a href="#how-to-use-it">How to use it</a>
   &nbsp;·&nbsp; <a href="#is-it-safe">Is it safe?</a>
   &nbsp;·&nbsp; <a href="#for-developers">For developers</a>
 </p>
 
-Your drive is full and Windows won't tell you why. Blackdisk scans it, shows every folder by size and lets you
-clean up without breaking anything. It is free, open source, and the download is under 2 MB.
+Your drive is full and nothing tells you why. Blackdisk scans it, shows every folder by size and lets you
+clean up without breaking anything. It is free and open source, for Windows and Linux. The Mac version is in development.
 
 <p align="center"><img src="docs/demo.webp" alt="Clicking through the rings, from the whole drive into a game folder and back" width="100%"></p>
 
@@ -43,23 +43,40 @@ Blackdisk remembers how big everything was at the last scans. When 40 GB is sudd
 
 ### Cleans up without regrets
 
-Drag things into the bar at the bottom, look at the list once more and delete them. They go to the Recycle Bin, and one
+Drag things into the bar at the bottom, look at the list once more and delete them. They go to the Recycle Bin (the Trash on Linux), and one
 click on **Undo** brings them back. Blackdisk also points out caches and build files, which programs make again when they need them.
 
 <img src="docs/delete.webp" alt="The question before deleting, with a list of what goes to the Recycle Bin" width="100%">
 
 ## How to use it
 
-1. **[Download the installer](https://github.com/Aydinhodev/blackdisk/releases/latest)** (`Blackdisk_…_x64-setup.exe`) and open it.
-2. Windows may say **"Windows protected your PC"**, because the app has no paid signature yet. Click **More info**, then **Run anyway**.
-3. Start Blackdisk and say **Yes** when Windows asks for administrator rights. That is what makes the scan so fast. With **No** it works too, only slower.
-4. Click **Scan**.
+| | File | |
+| --- | --- | --- |
+| **Windows** | `Blackdisk_…_x64-setup.exe` | Tested on Windows 11 |
+| **Linux** | `Blackdisk_…_amd64.deb` | Ubuntu, Debian and Mint, tested on Ubuntu 22.04 |
+| **Linux** | `Blackdisk_…_amd64.AppImage` | Other distributions |
+| **Mac** | | In development |
+
+**[Get the file for your computer](https://github.com/Aydinhodev/blackdisk/releases/latest)**, then:
+
+### On Windows
+
+1. Open the installer. Windows may say **"Windows protected your PC"**, because the app has no paid signature yet. Click **More info**, then **Run anyway**.
+2. Start Blackdisk and say **Yes** when Windows asks for administrator rights. That is what makes the scan so fast. With **No** it works too, only slower.
+3. Click **Scan**.
 
 When there is a new version, a button appears at the top. One click installs it.
 
-Made for Windows and tested on Windows 11.
+### On Linux
+
+1. Open the `.deb` to install it, or run `sudo apt install ./Blackdisk_*_amd64.deb` in its folder. For the AppImage, allow it to run with `chmod +x` and open it.
+2. Click **Scan**. The table that makes it so fast on Windows doesn't exist here, so it goes folder by folder and a full drive can take a minute or more.
+
+The Linux app doesn't tell you about new versions yet, so look here now and then.
 
 ## Fast and small
+
+On Windows:
 
 | | |
 | --- | --- |
@@ -72,8 +89,8 @@ Measured on one PC with Windows 11, a Ryzen 9 3900X and a 1 TB NVMe drive with a
 
 ## Is it safe?
 
-- **Nothing is deleted for good behind your back.** Things go to the Recycle Bin first. Only the button *Empty Recycle Bin* removes them for good, and it asks before it does.
-- **Windows is off limits.** System folders and files have a lock and can't be deleted from the app.
+- **Nothing is deleted for good behind your back.** Things go to the Recycle Bin first. Only the button *Empty Recycle Bin* (*Empty Trash* on Linux) removes them for good, and it asks before it does.
+- **Your system is off limits.** System folders and files have a lock and can't be deleted from the app.
 - **Your files stay your business.** Blackdisk reads names and sizes, not what is inside your files, and sends nothing about them anywhere. The only thing it goes online for is asking GitHub whether there is a new version.
 - **Updates are signed.** An update that was tampered with is refused.
 
@@ -100,7 +117,7 @@ cargo run --release --manifest-path scanner/Cargo.toml --example compare -- C:\ 
 <summary><b>How "What grew" remembers</b></summary>
 <br>
 
-Every scan saves the size of each file and folder of 1 MB or more in `%LOCALAPPDATA%\app.blackdisk.desktop\history`, about
+Every scan saves the size of each file and folder of 1 MB or more in `%LOCALAPPDATA%\app.blackdisk.desktop\history` (`~/.local/share/app.blackdisk.desktop/history` on Linux), about
 half a megabyte for a million entries. There are no names in it, only a code for each path. The last two scans are kept, the first of
 each day for a week and the first of each week for five weeks. Scans with and without administrator rights are compared separately, because they don't see the same files.
 
@@ -120,7 +137,7 @@ Because of that, nothing large on screen uses a CSS `backdrop-filter`: the glass
 <summary><b>Build, test and release it</b></summary>
 <br>
 
-You need [Node](https://nodejs.org), [Rust](https://rustup.rs) and the C++ build tools of Visual Studio.
+You need [Node](https://nodejs.org) and [Rust](https://rustup.rs). On Windows also the C++ build tools of Visual Studio, and on Linux [what Tauri needs](https://tauri.app/start/prerequisites/#linux).
 
 ```powershell
 npm install
@@ -137,6 +154,8 @@ cargo test --manifest-path src-tauri/Cargo.toml
 The test that really empties the Recycle Bin only runs when asked for, and refuses to when there is anything in it:
 `cargo test --manifest-path src-tauri/Cargo.toml empties -- --ignored`
 
+Every push is tested on Windows, macOS and Linux by `.github/workflows/build.yml`. The Linux files of a release come from there.
+
 For a release, raise the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json`, run `npm run release`
 and upload the two files from `release/` to a GitHub release named `v` plus the version. That needs the private signing key, which is not in this project.
 
@@ -150,9 +169,11 @@ and upload the two files from `release/` to a GitHub release named `v` plus the 
 | --- | --- |
 | `scanner/src/mft.rs` | The fast scan |
 | `scanner/src/lib.rs` | The scan folder by folder |
+| `scanner/src/list_unix.rs` | Reads folders on Linux and Mac, and stays on one drive |
 | `scanner/src/snapshot.rs` | Remembers sizes and finds what grew |
 | `src-tauri/src/main.rs` | Commands the screens call |
-| `src-tauri/src/bin.rs` | Recycle Bin, undo and emptying |
+| `src-tauri/src/bin.rs`, `trash.rs` | Recycle Bin and Trash, undo and emptying |
+| `src-tauri/src/windows.rs`, `unix.rs` | Drives, rights and the file manager |
 | `src-tauri/src/protect.rs` | What may never be deleted |
 | `src/lib/rings.js` | Draws the rings |
 
