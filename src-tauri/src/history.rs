@@ -1,11 +1,9 @@
 //! Keeps the folder sizes of earlier scans, to show what grew since then.
 
-use crate::is_admin;
-use scanner::Snapshot;
+use crate::system::{data_folder, is_admin, serial};
+use scanner::{SEP, Snapshot};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
-use windows::Win32::Storage::FileSystem::GetVolumeInformationW;
-use windows_core::HSTRING;
 
 const HOUR: u64 = 3600;
 const DAY: u64 = 24 * HOUR;
@@ -22,21 +20,14 @@ pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// Tells two USB sticks apart that both get the letter E.
-fn serial(root: &str) -> u32 {
-    let Some(drive) = root.get(..2).filter(|d| d.ends_with(':')) else { return 0 };
-    let mut serial = 0;
-    // SAFETY: the target is valid for the whole call.
-    let _ = unsafe { GetVolumeInformationW(&HSTRING::from(format!("{drive}\\")), None, Some(&mut serial), None, None, None) };
-    serial
-}
-
 impl History {
     /// `fast` scans and those by an administrator see more, so they are only
     /// compared with their own kind.
     pub fn of(root: &str, fast: bool) -> Option<Self> {
-        let folder = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("app.blackdisk.desktop").join("history");
-        let path = root.trim_end_matches('\\').to_lowercase();
+        let folder = data_folder()?.join("app.blackdisk.desktop").join("history");
+        let path = root.trim_end_matches(SEP);
+        // Only on Linux are `Games` and `games` two folders
+        let path = if cfg!(target_os = "linux") { path.to_string() } else { path.to_lowercase() };
         let hash = path.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
         Some(Self { folder, key: format!("{hash:016x}-{:08x}-{}{}", serial(root), is_admin() as u8, fast as u8) })
     }

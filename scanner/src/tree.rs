@@ -1,3 +1,4 @@
+use crate::SEP;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashSet};
 
@@ -182,12 +183,21 @@ impl Tree {
     }
 
     pub fn path(&self, id: u32) -> String {
-        let mut path = self.root.trim_end_matches('\\').to_string();
+        let mut path = self.root.trim_end_matches(SEP).to_string();
         for &n in &self.trail(id)[1..] {
-            path.push('\\');
+            path.push(SEP);
             path.push_str(self.name(n));
         }
         if id == 0 { self.root.clone() } else { path }
+    }
+
+    /// The entry with this path, if it was scanned.
+    pub fn find(&self, path: &str) -> Option<u32> {
+        let rest = path.strip_prefix(self.root.trim_end_matches(SEP))?;
+        if !rest.is_empty() && !rest.starts_with(SEP) {
+            return None;
+        }
+        rest.split(SEP).filter(|p| !p.is_empty()).try_fold(0, |at, part| self.children(at).find(|&c| self.name(c) == part))
     }
 
     /// Visits every file that takes up space. The flag tells whether it is

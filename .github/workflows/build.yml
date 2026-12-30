@@ -1,0 +1,104 @@
+# Tests Blackdisk on Windows, macOS and Linux, and builds the Mac and Linux apps.
+# Nothing is released from here: the files can be downloaded from the run itself.
+name: Build
+
+on:
+  push:
+    branches: [main, mac-linux]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, on: windows-latest, args: --no-bundle }
+          - { name: macOS, on: macos-latest, args: --target universal-apple-darwin }
+          - { name: Linux, on: ubuntu-22.04, args: "" }
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+            scanner/target
+          key: ${{ matrix.name }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - name: Get what Tauri needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev xvfb xdotool imagemagick dbus-x11
+      - run: rustup update stable && rustup default stable
+      - if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Test the scanner
+        run: cargo test --release --manifest-path scanner/Cargo.toml -- --nocapture
+      - run: npm ci
+      - run: npm run build
+      - name: Test the app
+        run: cargo test --manifest-path src-tauri/Cargo.toml -- --nocapture
+      # The machine is thrown away after this, so its Trash can be emptied
+      - name: Test emptying the Trash
+        if: runner.os != 'Windows'
+        run: cargo test --manifest-path src-tauri/Cargo.toml empties -- --ignored --nocapture
+
+      - name: Build the app
+        run: npx tauri build ${{ matrix.args }}
+
+      - name: Use the app on Linux
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p shots big/films && head -c 300M /dev/urandom > big/films/film.mkv
+          cat > use.sh <<'END'
+          src-tauri/target/release/blackdisk & app=$!
+          for i in $(seq 40); do win=$(xdotool search --name '^Blackdisk$' | tail -1) && [ -n "$win" ] && break; sleep 0.5; done
+          sleep 6; import -window root shots/1-home.png
+          xdotool mousemove 1015 185 click 1
+          sleep 25; import -window root shots/2-rings.png
+          xdotool mousemove 44 224 click 1; sleep 4; import -window root shots/3-files.png
+          ps -o rss,comm -e | grep -iE 'blackdisk|webkit' || true
+          kill -0 $app
+          kill $app
+          END
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1240x800x24" bash use.sh
+      - name: Open the app on a Mac
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p shots
+          open src-tauri/target/universal-apple-darwin/release/bundle/macos/Blackdisk.app
+          sleep 12
+          pgrep -x blackdisk
+          screencapture -x shots/1-home.png || true
+          ps -axo rss,comm | grep -iE 'blackdisk|WebKit' || true
+          codesign -dv --verbose=2 src-tauri/target/universal-apple-darwin/release/bundle/macos/Blackdisk.app
+
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os != 'Windows'
+        with:
+          name: Blackdisk-${{ matrix.name }}
+          if-no-files-found: ignore
+          path: |
+            src-tauri/target/**/bundle/dmg/*.dmg
+            src-tauri/target/**/bundle/deb/*.deb
+            src-tauri/target/**/bundle/appimage/*.AppImage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: Pictures-${{ matrix.name }}, path: shots, if-no-files-found: ignore }

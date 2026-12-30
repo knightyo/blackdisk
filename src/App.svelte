@@ -9,7 +9,8 @@
   import Icon from "./lib/Icon.svelte";
   import Tree from "./lib/Tree.svelte";
   import Types from "./lib/Types.svelte";
-  import { folderOf, number, size } from "./lib/format.js";
+  import { folderOf, last, number, size } from "./lib/format.js";
+  import { BIN, OS, REVEAL } from "./lib/os.js";
   import { EASE } from "./lib/rings.js";
   import { store } from "./lib/store.svelte.js";
 
@@ -50,7 +51,7 @@
 
   function key(e) {
     // Keys that would open something of the browser underneath
-    if (["F3", "F5", "F7"].includes(e.key) || (e.ctrlKey && "rpfgsoju".includes(e.key.toLowerCase()))) return e.preventDefault();
+    if (["F3", "F5", "F7"].includes(e.key) || ((OS === "mac" ? e.metaKey : e.ctrlKey) && "rpfgsoju".includes(e.key.toLowerCase()))) return e.preventDefault();
     if (e.key === "Escape") store.menu = null;
     if (e.key === "Backspace" && store.view === "disc" && !store.confirming && !e.target.matches?.("input")) store.up();
   }
@@ -64,7 +65,7 @@
 <div class="light"></div>
 
 <div class="app">
-  <header data-tauri-drag-region>
+  <header class:mac={OS === "mac"} data-tauri-drag-region>
     <h1 class="sr">Blackdisk</h1>
     <button class="ib" aria-label="Drives" onclick={() => store.go("home")} disabled={!!store.scanning}><Icon name="drive" /></button>
     <div class="crumbs" data-tauri-drag-region>
@@ -81,11 +82,14 @@
     {#if store.source && store.cur}
       <button class="btn rescan" disabled={store.busy} onclick={() => store.scan(store.source)}><Icon name="refresh" />Rescan</button>
     {/if}
+    <!-- A Mac puts its own buttons on the left -->
+    {#if OS !== "mac"}
     <div class="win">
       <button aria-label="Minimize" onclick={() => win.minimize()}><svg viewBox="0 0 14 14"><path d="M2.500 7h9" /></svg></button>
       <button aria-label="Maximize" onclick={() => win.toggleMaximize()}><svg viewBox="0 0 14 14"><rect x="2.500" y="2.500" width="9" height="9" rx="2.500" /></svg></button>
       <button class="close" aria-label="Close" onclick={() => win.close()}><svg viewBox="0 0 14 14"><path d="M3 3l8 8m0-8l-8 8" /></svg></button>
     </div>
+    {/if}
   </header>
 
   <div class="side">
@@ -116,7 +120,7 @@
       <div class="track" aria-label="To delete" onwheel={(e) => (e.currentTarget.scrollLeft += e.deltaY)}>
         {#each store.basket as b (b.id)}
           <div class="block" style:flex-grow={1 + (9 * b.size) / (store.total || 1)} {@attach block}>
-            <div><span class="cut">{b.name}</span><span class="from cut">{size(b.size)}, {folderOf(b.path).split("\\").filter(Boolean).pop()}</span></div>
+            <div><span class="cut">{b.name}</span><span class="from cut">{size(b.size)}, {last(folderOf(b.path))}</span></div>
             <button class="ib" aria-label="Take {b.name} out" disabled={store.busy} onclick={() => store.drop(b.path)}><Icon name="x" /></button>
           </div>
         {:else}
@@ -126,7 +130,7 @@
       {#if store.basket.length}
         <button class="btn main" disabled={store.busy} onclick={() => (store.confirming = "delete")}><Icon name="trash" />Delete {size(store.total)}</button>
       {:else if store.bin.items}
-        <button class="btn" disabled={store.busy} onclick={() => store.askEmpty()}>Empty Recycle Bin<span class="meta">{size(store.bin.bytes)}</span></button>
+        <button class="btn" disabled={store.busy} onclick={() => store.askEmpty()}>Empty {BIN}<span class="meta">{size(store.bin.bytes)}</span></button>
       {/if}
     </div>
   </footer>
@@ -139,7 +143,7 @@
 {#if store.menu}
   {@const it = store.menu.item}
   <div class="menu glass float" style:left="{menuX}px" style:top="{menuY}px">
-    <button onclick={() => (store.reveal(it.id), (store.menu = null))}>Show in Explorer</button>
+    <button onclick={() => (store.reveal(it.id), (store.menu = null))}>{REVEAL}</button>
     {#if it.dir}<button onclick={() => (store.open(it.id), (store.menu = null))}>Open in rings</button>{/if}
     {#if !it.locked}<button onclick={() => (store.toggle(it), (store.menu = null))}>{store.binned(it.path) ? "Take out of basket" : "Add to basket"}</button>{/if}
   </div>
@@ -163,7 +167,7 @@
 
 {#if store.confirming === "empty"}
   <dialog class="glass float" {@attach modal} onclose={() => (store.confirming = null)}>
-    <h2>Empty the Recycle Bin?</h2>
+    <h2>Empty the {BIN}?</h2>
     <p>{store.bin.items === 1 ? "1 item" : `${number(store.bin.items)} items`} from all drives will be deleted for good. This frees {size(store.bin.bytes)} and can't be undone.</p>
     <div class="answers">
       <button class="btn" onclick={() => (store.confirming = null)}>Keep</button>
@@ -173,7 +177,7 @@
 {:else if store.confirming}
   <dialog class="glass float" {@attach modal} onclose={() => (store.confirming = null)}>
     <h2>Delete {store.basket.length > 1 ? `${store.basket.length} items` : store.basket[0]?.name}?</h2>
-    <p>{size(store.total)} will move to the Recycle Bin. You can undo it right after, and the space comes back once you empty the bin.</p>
+    <p>{size(store.total)} will move to the {BIN}. You can undo it right after, and the space comes back once you empty it.</p>
     <ul class="scroll">
       {#each store.basket as b (b.id)}<li title={b.path}><span class="cut">{b.name}</span><span class="num">{size(b.size)}</span></li>{/each}
     </ul>
@@ -211,6 +215,9 @@
     align-items: center;
     gap: 4px;
     padding: 0 12px 0 28px;
+  }
+  header.mac {
+    padding-left: 88px;
   }
   .crumbs {
     flex: 1;

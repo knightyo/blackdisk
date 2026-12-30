@@ -25,13 +25,22 @@ export function when(time) {
   return `${day} ${clock}`;
 }
 
+/** Between the parts of a path */
+let sep = "\\";
+export const pathsWith = (s) => (sep = s);
+export const join = (folder, name) => (folder.endsWith(sep) ? folder : folder + sep) + name;
+/** The last part of a path */
+export const last = (path) => path.split(sep).filter(Boolean).pop() ?? path;
+
 /** The folder a path is in. */
 export function folderOf(path) {
-  const cut = path.lastIndexOf("\\");
-  return cut <= 2 ? path.slice(0, 3) : path.slice(0, cut);
+  const cut = path.lastIndexOf(sep);
+  // The drive itself keeps its separator: `C:\` or `/`
+  const top = sep === "/" ? 0 : 2;
+  return cut <= top ? path.slice(0, top + 1) : path.slice(0, cut);
 }
 
-export const inside = (path, folder) => path === folder || path.startsWith(folder.endsWith("\\") ? folder : folder + "\\");
+export const inside = (path, folder) => path === folder || path.startsWith(folder.endsWith(sep) ? folder : folder + sep);
 
 export function extension(name) {
   const i = name.lastIndexOf(".");

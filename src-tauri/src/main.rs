@@ -1,12 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg_attr(unix, path = "trash.rs")]
 mod bin;
 mod history;
 mod protect;
+#[cfg_attr(windows, path = "windows.rs")]
+#[cfg_attr(unix, path = "unix.rs")]
+mod system;
 
 use history::History;
 use protect::is_protected;
-use scanner::{Progress, Snapshot, Tree};
+use scanner::{Progress, SEP, Snapshot, Tree};
 use serde::Serialize;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -14,13 +18,6 @@ use std::time::Duration;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
-use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION_TYPE, TOKEN_QUERY, TokenElevationType, TokenElevationTypeLimited};
-use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
-use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
-use windows::Win32::UI::Shell::{IsUserAnAdmin, ShellExecuteW};
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows_core::{HSTRING, PCWSTR, w};
 
 type Reply<T> = Result<T, String>;
 
@@ -154,7 +151,7 @@ fn slice(tree: &Tree, id: u32, path: &str, whole: u64, depth: u32) -> Slice {
             s.rest.0 += 1;
             s.rest.1 += tree.size(c);
         } else {
-            let sub = format!("{}\\{}", path.trim_end_matches('\\'), tree.name(c));
+            let sub = format!("{}{SEP}{}", path.trim_end_matches(SEP), tree.name(c));
             s.kids.push(slice(tree, c, &sub, whole, depth + 1));
         }
     }
@@ -193,38 +190,35 @@ fn kind_of(name: &str) -> usize {
     KINDS.iter().position(|k| k.iter().any(|e| e.eq_ignore_ascii_case(ext))).unwrap_or(KINDS.len())
 }
 
-fn wide_text(buffer: &[u16]) -> String {
-    String::from_utf16_lossy(buffer.split(|&c| c == 0).next().unwrap_or_default())
-}
-
-fn space(root: &str) -> Option<(u64, u64)> {
-    let (mut free, mut total) = (0, 0);
-    // SAFETY: both targets are valid for the whole call.
-    unsafe { GetDiskFreeSpaceExW(&HSTRING::from(root), Some(&mut free), Some(&mut total), None) }.ok()?;
-    Some((total, free))
-}
-
 #[tauri::command(async)]
 fn drives() -> Vec<Drive> {
-    // SAFETY: simple queries; the label buffer outlives its call.
-    let mask = unsafe { GetLogicalDrives() };
-    (0..26u8)
-        .filter(|i| mask & (1 << i) != 0)
-        .filter_map(|i| {
-            let root = format!("{}:\\", (b'A' + i) as char);
-            let name = HSTRING::from(&root);
-            // 2 = removable, 3 = fixed
-            if !matches!(unsafe { GetDriveTypeW(&name) }, 2 | 3) {
-                return None;
-            }
-            let (total, free) = space(&root)?;
-            let mut label = [0u16; 261];
-            let _ = unsafe { GetVolumeInformationW(&name, Some(&mut label), None, None, None, None) };
-            Some(Drive { root, label: wide_text(&label), total, free })
-        })
-        .collect()
+    system::drives()
 }
 
+#[cfg(target_os = "linux")]
+#[tauri::command]
+async fn pick_folder(window: tauri::WebviewWindow) -> Option<String> {
+    use gtk::prelude::*;
+    let (tell, mut told) = tauri::async_runtime::channel(1);
+    let app = window.clone();
+    // GTK only works on the thread that draws the window
+    window
+        .run_on_main_thread(move || {
+            let dialog = gtk::FileChooserNative::new(Some("Choose a folder"), app.gtk_window().ok().as_ref(), gtk::FileChooserAction::SelectFolder, Some("Choose"), Some("Cancel"));
+            // It closes when nobody holds on to it, so it holds on to itself until then
+            let open = std::cell::RefCell::new(Some(dialog.clone()));
+            dialog.connect_response(move |dialog, answer| {
+                let path = (answer == gtk::ResponseType::Accept).then(|| dialog.filename()).flatten();
+                let _ = tell.try_send(path.map(|p| p.to_string_lossy().into_owned()));
+                open.take();
+            });
+            dialog.show();
+        })
+        .ok()?;
+    told.recv().await.flatten()
+}
+
+#[cfg(not(target_os = "linux"))]
 #[tauri::command]
 async fn pick_folder(window: tauri::WebviewWindow) -> Option<String> {
     // Belongs to the app window, so it can't end up behind it
@@ -267,7 +261,7 @@ async fn scan(app: State<'_, App>, root: String, progress: Channel<(u64, u64)>) 
     if tree.is_empty() {
         return Err(if tree.unreadable > 0 { "That folder can't be opened.".into() } else { "That folder is empty.".into() });
     }
-    let capacity = if root.len() <= 3 { space(&root).map_or(0, |s| s.0) } else { 0 };
+    let capacity = if system::is_drive(&root) { system::space(&root).map_or(0, |s| s.0) } else { 0 };
     let time = history::now();
     let history = History::of(&root, tree.fast);
     // Nobody has to wait for the disk
@@ -360,7 +354,7 @@ fn refusal(id: u32, path: &str, size: u64, room: u64) -> Option<&'static str> {
     if id == 0 {
         Some("is the folder that was scanned and stays")
     } else if is_protected(path) {
-        Some("belongs to Windows and stays")
+        Some(if cfg!(windows) { "belongs to Windows and stays" } else { "belongs to the system and stays" })
     } else if size > room {
         Some("doesn't fit in the Recycle Bin")
     } else {
@@ -439,16 +433,15 @@ fn empty_bin(app: State<App>) -> Reply<u64> {
     let freed = bin::empty()?;
     if let Some(s) = app.session().as_mut() {
         s.undo.clear();
-        forget_emptied(&mut s.tree);
+        let bins = bin::places(&s.tree);
+        forget_emptied(&mut s.tree, bins);
     }
     Ok(freed)
 }
 
-/// Takes what is no longer in the Recycle Bin out of a scanned drive.
-fn forget_emptied(tree: &mut Tree) {
-    let Some(bin) = tree.children(0).find(|&c| tree.name(c).eq_ignore_ascii_case("$recycle.bin")) else { return };
-    // Every account has a folder of its own in there
-    let inside: Vec<u32> = tree.children(bin).flat_map(|account| tree.children(account)).collect();
+/// Takes what is no longer in these folders of the Recycle Bin out of a scanned drive.
+fn forget_emptied(tree: &mut Tree, bins: Vec<u32>) {
+    let inside: Vec<u32> = bins.into_iter().flat_map(|b| tree.children(b)).collect();
     for id in inside {
         if std::fs::symlink_metadata(tree.path(id)).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
             tree.remove(id);
@@ -459,10 +452,7 @@ fn forget_emptied(tree: &mut Tree) {
 #[tauri::command(async)]
 fn reveal(app: State<App>, id: u32) -> Reply<()> {
     let path = app.read(|s| s.tree.contains(id).then(|| s.tree.path(id)))?.ok_or("Not found.")?;
-    use std::os::windows::process::CommandExt;
-    // Explorer reads this argument in its own way, so it is passed untouched.
-    // A quote can't be part of a Windows path.
-    std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{path}\"")).spawn().map(|_| ()).map_err(|e| e.to_string())
+    system::reveal(&path)
 }
 
 /// Looks for a newer version. Returns its number, or nothing when this is the newest.
@@ -493,57 +483,19 @@ async fn install_update(app: State<'_, App>, progress: Channel<u64>) -> Reply<()
 
 #[tauri::command]
 fn is_admin() -> bool {
-    // SAFETY: no arguments, only reads the current process token.
-    unsafe { IsUserAnAdmin() }.as_bool()
-}
-
-/// Opens a second copy with administrator rights. False when the user said no.
-fn open_as_admin() -> bool {
-    let Ok(exe) = std::env::current_exe() else { return false };
-    // SAFETY: all strings are zero-terminated and outlive the call.
-    let opened = unsafe { ShellExecuteW(None, w!("runas"), &HSTRING::from(exe.as_os_str()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
-    // Values up to 32 mean it failed or the user said no
-    opened.0 as usize > 32
+    system::is_admin()
 }
 
 #[tauri::command(async)]
 fn restart_as_admin(handle: AppHandle) {
-    if open_as_admin() {
+    if system::ask_for_access() {
         handle.exit(0);
     }
 }
 
-/// Whether this account can become administrator by just clicking Yes. For others
-/// Windows asks for someone else's password, and the app would run as that person.
-fn can_become_admin() -> bool {
-    let (mut token, mut kind, mut got) = (HANDLE::default(), TOKEN_ELEVATION_TYPE::default(), 0);
-    // SAFETY: the sizes match the variables written to, and the token is closed.
-    unsafe {
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
-            return false;
-        }
-        let read = GetTokenInformation(token, TokenElevationType, Some((&raw mut kind).cast()), size_of::<TOKEN_ELEVATION_TYPE>() as u32, &mut got);
-        let _ = CloseHandle(token);
-        read.is_ok() && kind == TokenElevationTypeLimited
-    }
-}
-
 fn main() {
-    // The fast scan needs administrator rights, so that is asked before anything
-    // opens. With a no it goes on without. `--no-admin` skips the question.
-    let ask = !cfg!(debug_assertions) && !std::env::args().any(|a| a == "--no-admin");
-    if ask && !is_admin() && can_become_admin() && open_as_admin() {
+    if !system::before_window() {
         return;
-    }
-
-    // The admin copy starts while the normal one is still closing, and WebView2
-    // can't share its files between the two, so it gets a folder of its own
-    if is_admin() && std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none() {
-        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-            let folder = std::path::Path::new(&local).join("app.blackdisk.desktop").join("admin");
-            // SAFETY: nothing else runs yet
-            unsafe { std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", folder) };
-        }
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -557,6 +509,18 @@ fn main() {
 mod tests {
     use super::{kind_of, refusal};
 
+    #[cfg(unix)]
+    #[test]
+    fn some_things_are_never_deleted() {
+        let home = crate::system::home().unwrap();
+        let own = home.join("Downloads/big.iso");
+        assert!(refusal(0, own.to_str().unwrap(), 1, 9).is_some());
+        assert!(refusal(5, "/usr/bin/env", 1, 9).is_some());
+        assert!(refusal(5, home.to_str().unwrap(), 1, 9).is_some());
+        assert!(refusal(5, own.to_str().unwrap(), 9, 9).is_none());
+    }
+
+    #[cfg(windows)]
     #[test]
     fn some_things_are_never_deleted() {
         assert!(refusal(0, r"C:\Users\me\Downloads", 1, 9).is_some());
@@ -575,10 +539,13 @@ mod tests {
         std::fs::write(root.join("other.txt"), vec![1; 50_000]).unwrap();
         let mut tree = scanner::scan(root.to_str().unwrap(), &Default::default()).unwrap();
         let whole = tree.size(0);
-        super::forget_emptied(&mut tree);
+        let bin = tree.find(&format!("{}{1}$Recycle.Bin{1}S-1", tree.path(0), std::path::MAIN_SEPARATOR)).unwrap();
+        #[cfg(windows)]
+        assert_eq!(crate::bin::places(&tree), [bin]);
+        super::forget_emptied(&mut tree, vec![bin]);
         assert_eq!((tree.size(0), tree.files(0)), (whole, 3), "everything is still there");
         std::fs::remove_dir_all(mine.join("$RA")).unwrap();
-        super::forget_emptied(&mut tree);
+        super::forget_emptied(&mut tree, vec![bin]);
         assert!(tree.size(0) <= whole - 90_000 && tree.files(0) == 2);
         std::fs::remove_dir_all(root).unwrap();
     }

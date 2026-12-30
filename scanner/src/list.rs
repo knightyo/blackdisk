@@ -9,6 +9,25 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_SHARE_WRITE, FileIdBothDirectoryInfo, GetFileInformationByHandleEx, OPEN_EXISTING,
 };
 
+/// Windows names are UTF-16
+pub type Unit = u16;
+
+/// Where a scan starts.
+pub struct Place {
+    pub root: String,
+    pub path: Vec<u16>,
+}
+
+impl Place {
+    pub fn new(root: &str) -> Self {
+        Self { root: root.into(), path: format!(r"\\?\{}", root.trim_end_matches('\\')).encode_utf16().collect() }
+    }
+}
+
+pub fn push_name(names: &mut Vec<u8>, name: &[u16]) {
+    crate::tree::push_name(names, name.iter().copied());
+}
+
 pub struct Entry<'a> {
     pub name: &'a [u16],
     /// Space taken on the disk, not the length of the file
@@ -25,7 +44,7 @@ pub struct Lister {
 }
 
 impl Lister {
-    pub fn new() -> Self {
+    pub fn new(_: &Place) -> Self {
         Self { buffer: vec![0; 64 * 1024 / 8] }
     }
 

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>To count how much space your desktop takes up. File contents are not read.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>To count how much space your documents take up. File contents are not read.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>To count how much space your downloads take up. File contents are not read.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>To count how much space the files on this drive take up. File contents are not read.</string>
+</dict>
+</plist>

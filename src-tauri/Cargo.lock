@@ -131,6 +131,9 @@ dependencies = [
 name = "blackdisk"
 version = "0.1.2"
 dependencies = [
+ "gtk",
+ "libc",
+ "objc2-foundation",
  "rfd",
  "scanner",
  "serde",

@@ -3,6 +3,7 @@
   import AddButton from "./AddButton.svelte";
   import Icon from "./Icon.svelte";
   import { folderOf, size, when } from "./format.js";
+  import { REVEAL } from "./os.js";
   import { grab, keep, store } from "./store.svelte.js";
 
   let since = $state(store.lists.growth?.since ?? null);
@@ -35,7 +36,7 @@
   <div class="scroll list" {@attach keep("growth")}>
     {#each found?.rows ?? [] as it (`${it.id} ${it.spread}`)}
       <div class="tr" class:binned={store.binned(it.path)} {@attach grab(() => it)}>
-        <button class="who" aria-label="{it.dir ? 'Open' : 'Show in Explorer:'} {it.name}" onclick={(e) => !store.dragged && e.detail < 2 && (it.dir ? store.open(it.id) : store.reveal(it.id))}>
+        <button class="who" aria-label="{it.dir ? 'Open' : `${REVEAL}:`} {it.name}" onclick={(e) => !store.dragged && e.detail < 2 && (it.dir ? store.open(it.id) : store.reveal(it.id))}>
           <span class="ico"><Icon name={it.id ? (it.dir ? "folder" : "file") : "drive"} /></span>
           <span class="cut">{it.id ? it.name : store.source.label}<span class="path">{where(it)}</span></span>
         </button>

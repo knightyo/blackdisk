@@ -210,6 +210,12 @@ pub fn capacity(path: &str) -> Option<u64> {
     }
 }
 
+/// The folders of the Recycle Bin that are part of a scan: every account has its own.
+pub fn places(tree: &scanner::Tree) -> Vec<u32> {
+    let Some(bin) = tree.children(0).find(|&c| tree.name(c).eq_ignore_ascii_case("$recycle.bin")) else { return Vec::new() };
+    tree.children(bin).collect()
+}
+
 #[cfg(test)]
 mod tests {
     /// Deletes for good, so it only runs when asked for, and only on its own file:

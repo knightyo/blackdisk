@@ -7,6 +7,9 @@ impl Folder {
     fn new(name: &str) -> Self {
         let path = std::env::temp_dir().join(format!("scanner-test-{}-{name}", std::process::id()));
         fs::create_dir_all(&path).unwrap();
+        // The temp folder of a Mac is behind a link
+        #[cfg(unix)]
+        let path = fs::canonicalize(path).unwrap();
         Self(path)
     }
     fn file(&self, path: &str, size: usize) -> &Self {
@@ -39,8 +42,9 @@ fn sizes_add_up_and_paths_are_right() {
     assert!(t.size(0) >= 370_000 && t.size(0) < 420_000);
     for path in [&["a", "deep", "er", "x.txt"][..], &["b", "été 日本.txt"], &["empty.txt"]] {
         let id = find(&t, path);
-        assert_eq!(t.path(id), f.0.join(path.join("\\")).to_str().unwrap());
+        assert_eq!(t.path(id), f.0.join(path.join(std::path::MAIN_SEPARATOR_STR)).to_str().unwrap());
         assert!(fs::metadata(t.path(id)).is_ok());
+        assert_eq!(t.find(&t.path(id)), Some(id));
     }
     assert_eq!(t.name(t.largest_children(0)[0]), "a");
     let files = t.largest_files(2, |_| false, |_, _| true);
@@ -68,13 +72,26 @@ fn removing_and_restoring_updates_every_total() {
 fn links_are_not_followed() {
     let f = Folder::new("links");
     f.file("real/data.bin", 200_000);
-    let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(f.0.join("link")).arg(f.0.join("real")).output().unwrap();
-    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
-    let t = f.scan();
-    assert_eq!(t.files(0), 1);
-    let _ = fs::remove_dir(f.0.join("link")); // the link itself, before the cleanup
+    #[cfg(windows)]
+    {
+        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(f.0.join("link")).arg(f.0.join("real")).output().unwrap();
+        assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+        assert_eq!(f.scan().files(0), 1);
+        let _ = fs::remove_dir(f.0.join("link")); // the link itself, before the cleanup
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(f.0.join("real"), f.0.join("link")).unwrap();
+        let t = f.scan();
+        // The link is a tiny file of its own
+        assert!(t.files(0) == 2 && t.size(0) < 220_000 && !t.is_dir(find(&t, &["link"])));
+        // Starting at a link shows where things really are
+        let t = scan(f.0.join("link").to_str().unwrap(), &Progress::default()).unwrap();
+        assert_eq!(t.path(find(&t, &["data.bin"])), f.0.join("real/data.bin").to_str().unwrap());
+    }
 }
 
+#[cfg(windows)]
 #[test]
 fn paths_beyond_260_characters_work() {
     let f = Folder::new("long");
@@ -186,4 +203,20 @@ fn a_file_with_several_names_always_counts_in_the_same_place() {
     for _ in 0..10 {
         assert_eq!(sizes(&f.scan()), sizes(&first));
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_whole_drive_stays_on_that_drive() {
+    let t = scan("/", &Progress::default()).unwrap();
+    let whole = std::process::Command::new("df").args(["-kP", "/"]).output().unwrap();
+    let used: u64 = String::from_utf8_lossy(&whole.stdout).lines().nth(1).unwrap().split_whitespace().nth(2).unwrap().parse().unwrap();
+    println!("{} files, {} GB found, df says {} GB used, {} folders locked", t.files(0), t.size(0) >> 30, used >> 20, t.unreadable);
+    assert!(t.files(0) > 10_000);
+    assert!(t.size(0) >> 10 < used + used / 2, "something was counted twice");
+    for elsewhere in ["/proc", "/sys", "/System/Volumes/Data"] {
+        assert!(t.find(elsewhere).is_none_or(|id| t.files(id) == 0), "{elsewhere}");
+    }
+    let home = std::env::var("HOME").unwrap();
+    assert!(t.find(&home).is_some_and(|id| t.files(id) > 0), "the home folder is part of it");
 }

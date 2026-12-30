@@ -1,6 +1,7 @@
 // The ring chart: turns a view from Rust into placed, colored slices and draws them.
 // Nothing runs between changes; a frame is only drawn when something moved.
 import { animate } from "motion";
+import { join } from "./format.js";
 
 const TAU = Math.PI * 2;
 /** Radius of each ring edge; the first one is the hub. */
@@ -33,7 +34,7 @@ export function prepare(view) {
     let x = a;
     for (const k of n.kids) {
       const w = (b - a) * (k.size / n.size);
-      place(k, n, x, x + w, depth + 1, `${path.replace(/\\$/, "")}\\${k.name}`);
+      place(k, n, x, x + w, depth + 1, join(path, k.name));
       x += w;
     }
     n.restAt = x;

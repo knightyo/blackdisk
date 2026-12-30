@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { inside, size } from "./format.js";
+import { folderOf, inside, last, size } from "./format.js";
+import { BIN, OS, SYSTEM } from "./os.js";
 import { prepare } from "./rings.js";
 
 const system = matchMedia("(prefers-reduced-motion: reduce)");
@@ -79,7 +80,7 @@ class Store {
   async emptyBin() {
     this.confirming = null;
     this.busy = true;
-    this.say("Emptying the Recycle Bin…", null, 0);
+    this.say(`Emptying the ${BIN}…`, null, 0);
     try {
       const freed = await invoke("empty_bin");
       if (this.cur) await this.reload([]);
@@ -93,7 +94,7 @@ class Store {
   }
 
   async loadDrives() {
-    this.drives = (await invoke("drives")).map((d) => ({ ...d, name: `${d.label || "Local disk"} (${d.root.slice(0, 2)})` }));
+    this.drives = (await invoke("drives")).map((d) => ({ ...d, name: OS === "mac" ? d.label : `${d.label || "Local disk"} (${OS === "windows" ? d.root.slice(0, 2) : d.root})` }));
   }
 
   setMotion(on) {
@@ -109,7 +110,7 @@ class Store {
 
   async pickFolder() {
     const path = await invoke("pick_folder");
-    if (path) this.scan({ path, label: path.split("\\").filter(Boolean).pop(), used: 0 });
+    if (path) this.scan({ path, label: last(path), used: 0 });
   }
 
   async scan(source) {
@@ -178,7 +179,7 @@ class Store {
     let next = this.basket;
     for (const it of items) {
       if (it.locked) {
-        this.say(`${it.name} belongs to Windows and stays protected`);
+        this.say(`${it.name} belongs to ${SYSTEM} and stays protected`);
         continue;
       }
       if (it.id === 0 || next.some((b) => inside(it.path, b.path))) continue;
@@ -201,7 +202,7 @@ class Store {
     const items = this.basket;
     this.confirming = null;
     this.busy = true;
-    this.say("Moving to the Recycle Bin…", null, 0);
+    this.say(`Moving to the ${BIN}…`, null, 0);
     try {
       const { freed, done, failed } = await invoke("recycle", { ids: items.map((i) => i.id) });
       this.basket = items.filter((i) => !done.includes(i.id));
@@ -209,7 +210,7 @@ class Store {
       await this.reload(gone);
       const [name, why] = failed[0] ?? [];
       const trouble = failed.length ? `${name} ${why}${failed.length > 1 ? `, and ${failed.length - 1} more stayed` : ""}` : "";
-      if (done.length) this.say(`${size(freed)} moved to the Recycle Bin${trouble ? `. ${trouble}` : ""}`, { label: "Undo", run: () => this.undo() });
+      if (done.length) this.say(`${size(freed)} moved to the ${BIN}${trouble ? `. ${trouble}` : ""}`, { label: "Undo", run: () => this.undo() });
       else this.say(trouble);
     } catch (error) {
       this.say(String(error));
@@ -239,7 +240,7 @@ class Store {
     let level = this.cur.trail.length - 1;
     while (level > 0 && gone.some((g) => inside(path, g.path))) {
       level--;
-      path = path.slice(0, path.lastIndexOf("\\"));
+      path = folderOf(path);
     }
     await this.open(this.cur.trail[level][0], true);
   }
