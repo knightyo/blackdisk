@@ -134,6 +134,12 @@ for (i, name) in ["What grew", "Folder tree", "File types", "Biggest files"].enu
     shot("\(i + 3)-\(name.replacingOccurrences(of: " ", with: "-").lowercased())")
 }
 
+let finder = NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.finder" }!
+func inFinder(_ name: String) -> Bool {
+    let there = AXUIElementCreateApplication(finder.processIdentifier)
+    return wait(8) { ((value(there, "AXWindows") as? [AXUIElement]) ?? []).contains { text($0, "AXTitle").hasSuffix(name) } ? true : nil } == true
+}
+
 /// Finds the film in the list and puts it in the bar
 func pick() {
     let field = wait(5) { find("AXTextField", "Search files") ?? all(blackdisk).first { text($0, "AXSubrole") == "AXSearchField" || text($0, "AXRole") == "AXTextField" } }
@@ -163,10 +169,7 @@ shot("8-undone")
 if let row = wait(6, { find("AXStaticText", "blackdisk-film.mkv") }) {
     mouse(row, right: true)
     click("Show in Finder", exact: true)
-    let finder = NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.finder" }!
-    let there = AXUIElementCreateApplication(finder.processIdentifier)
-    let name = (folder as NSString).lastPathComponent
-    check("Finder opens \(name)", wait(8) { ((value(there, "AXWindows") as? [AXUIElement]) ?? []).contains { text($0, "AXTitle") == name } ? true : nil } == true)
+    check("Finder opens the folder", inFinder((folder as NSString).lastPathComponent))
     shot("9-finder")
 } else {
     check("the film is in the list again", false)
@@ -181,6 +184,19 @@ click("Empty", exact: true)
 check("the Trash is empty", wait(10) { find("AXButton", "Empty Trash") == nil && find("AXStaticText", "Emptying") == nil ? true : nil } == true)
 sleep(1)
 shot("10-emptied")
+
+// A normal Mac keeps apps out of the Trash. These machines don't, so close it by hand
+let trash = NSHomeDirectory() + "/.Trash"
+run("/bin/chmod", "311", trash)
+finder.activate()
+sleep(1)
+NSRunningApplication(processIdentifier: pid)?.activate()
+click("Open Trash", exact: true)
+check("Finder opens the Trash", inFinder("Trash"))
+shot("10-open-trash")
+run("/bin/chmod", "700", trash)
+NSRunningApplication(processIdentifier: pid)?.activate()
+sleep(1)
 
 click("Drives", exact: true)
 click("Choose", exact: true)

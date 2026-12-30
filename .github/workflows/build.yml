@@ -4,7 +4,7 @@ name: Build
 
 on:
   push:
-    branches: [main, mac-linux]
+    branches: [main, mac-app]
     paths-ignore: [site/**, docs/**, README.md, .github/workflows/site.yml]
   pull_request:
   workflow_dispatch:
@@ -87,16 +87,23 @@ jobs:
           pkill -x blackdisk || true
           END
           dbus-run-session -- xvfb-run -a -s "-screen 0 1240x800x24" bash use.sh
-      - name: Open the app on a Mac
+      - name: Let Finder put something back on a Mac
+        if: runner.os == 'macOS'
+        run: cargo test --manifest-path src-tauri/Cargo.toml finder -- --ignored --nocapture
+      - name: Use the app on a Mac
         if: runner.os == 'macOS'
         run: |
-          mkdir -p shots
-          open src-tauri/target/universal-apple-darwin/release/bundle/macos/Blackdisk.app
-          sleep 12
-          pgrep -x blackdisk
-          screencapture -x shots/1-home.png || true
-          ps -axo rss,comm | grep -iE 'blackdisk|WebKit' || true
-          codesign -dv --verbose=2 src-tauri/target/universal-apple-darwin/release/bundle/macos/Blackdisk.app
+          mkdir -p shots "$HOME/blackdisk-test"
+          head -c 400000000 /dev/urandom > "$HOME/blackdisk-test/blackdisk-film.mkv"
+          head -c 90000000 /dev/urandom > "$HOME/blackdisk-test/second.bin"
+          swiftc .github/use-mac.swift -o use-mac
+          hdiutil attach -nobrowse src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          cp -R /Volumes/Blackdisk/Blackdisk.app /Applications/ && hdiutil detach /Volumes/Blackdisk
+          codesign --verify --deep --strict --verbose=2 /Applications/Blackdisk.app
+          lipo -archs /Applications/Blackdisk.app/Contents/MacOS/blackdisk
+          open /Applications/Blackdisk.app
+          sleep 4
+          ./use-mac "$(pgrep -x blackdisk)" "$HOME/blackdisk-test"
 
       - uses: actions/upload-artifact@v4
         if: always() && runner.os != 'Windows'
