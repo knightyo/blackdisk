@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Blackdisk: see what fills your drive</title>
-    <meta name="description" content="A fast, free disk space viewer for Windows and Linux, built in Rust. Every folder on your drive as rings you can click through." />
+    <meta name="description" content="A fast, free disk space viewer for Windows, Linux and Mac, built in Rust. Every folder on your drive as rings you can click through." />
     <meta name="theme-color" content="#0a0a0b" />
     <meta property="og:title" content="Blackdisk: see what fills your drive" />
-    <meta property="og:description" content="A fast, free disk space viewer for Windows and Linux, built in Rust" />
+    <meta property="og:description" content="A fast, free disk space viewer for Windows, Linux and Mac, built in Rust" />
     <meta property="og:image" content="https://knightyo.github.io/blackdisk/share.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="./icon.png" />
@@ -33,9 +33,9 @@
           <p>Blackdisk is built in Rust and can scan a whole Windows drive in under a second. Every folder becomes a slice you can click into, so you find the big things right away.</p>
           <div class="actions">
             <a class="btn main" data-os="windows" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_x64-setup.exe">{{icon download}}Download for Windows</a>
-            <a class="btn" data-os="linux" href="#get">Download for Linux</a>
+            <a class="btn" data-os="other" href="#get">Linux and Mac</a>
           </div>
-          <p class="fine">Free and open source. Mac version in development</p>
+          <p class="fine">Free and open source. The Mac app is a first version</p>
         </section>
 
         <div class="stage">
@@ -109,8 +109,8 @@
       <section class="safety" id="safety">
         <h2>Careful with your files</h2>
         <ul>
-          <li>{{icon undo-2}}<div><h3>Deleting can be undone</h3><p>Things go to the Recycle Bin, or the Trash on Linux, and one click brings them back. Only emptying the bin is final, and Blackdisk asks before it does.</p></div></li>
-          <li>{{icon lock}}<div><h3>Your system is off limits</h3><p>The folders and files of Windows or Linux have a lock and can't be deleted from the app.</p></div></li>
+          <li>{{icon undo-2}}<div><h3>Deleting can be undone</h3><p>Things go to the Recycle Bin, or the Trash on Linux and Mac, and one click brings them back. Only emptying the bin is final, and Blackdisk asks before it does.</p></div></li>
+          <li>{{icon lock}}<div><h3>Your system is off limits</h3><p>The folders and files of Windows, Linux or macOS have a lock and can't be deleted from the app.</p></div></li>
           <li>{{icon hard-drive}}<div><h3>Your files stay on your PC</h3><p>It reads names and sizes, not what's inside your files. The only thing it goes online for is asking GitHub if there is a new version.</p></div></li>
           <li>{{icon badge-check}}<div><h3>Updates are checked</h3><p>Every update is signed. One that was tampered with is refused.</p></div></li>
         </ul>
@@ -122,7 +122,7 @@
           <li><h3>Windows</h3><p>Windows 11, 1.7 MB</p><a class="btn main" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_x64-setup.exe">{{icon download}}Installer</a></li>
           <li><h3>Linux</h3><p>Ubuntu, Debian and Mint, 2 MB</p><a class="btn main" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_0.1.3_amd64.deb">{{icon download}}.deb</a></li>
           <li><h3>Linux</h3><p>Other distributions, 79 MB</p><a class="btn main" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_0.1.3_amd64.AppImage">{{icon download}}AppImage</a></li>
-          <li class="soon"><h3>Mac</h3><p>In development</p></li>
+          <li><h3>Mac</h3><p>First version, macOS 13 or newer, 5.3 MB</p><a class="btn main" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_universal.dmg">{{icon download}}.dmg</a></li>
         </ul>
         <div class="how">
           <div>
@@ -141,8 +141,16 @@
               <li>New versions are on this page. The Linux app doesn't tell you about them yet.</li>
             </ol>
           </div>
+          <div>
+            <h3>On a Mac</h3>
+            <ol>
+              <li>Open the .dmg and drag Blackdisk into Applications. When you open it, your Mac says it can't check the app, because it has no paid signature yet. Click Done.</li>
+              <li>Go to System Settings, then Privacy &amp; Security. Scroll down and click Open Anyway. You only do this once.</li>
+              <li>Click Scan and allow the folders your Mac asks about. A folder you don't allow isn't counted. New versions are on this page.</li>
+            </ol>
+          </div>
         </div>
-        <p class="fine">Version {{version}} for Windows, tested on Windows 11. Version 0.1.3 for Linux, tested on Ubuntu 22.04</p>
+        <p class="fine">Version {{version}} for Windows, tested on Windows 11. Version 0.1.3 for Linux, tested on Ubuntu 22.04. Version {{version}} for Mac, tested on macOS 26 with an Apple chip, not yet with an Intel one</p>
       </section>
     </main>
 

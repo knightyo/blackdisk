@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/banner.webp" alt="Blackdisk: see what fills your drive" width="100%"></p>
 
 <p align="center">
-  <a href="https://github.com/knightyo/blackdisk/releases/latest"><b>Download for Windows and Linux</b></a>
+  <a href="https://github.com/knightyo/blackdisk/releases/latest"><b>Download for Windows, Linux and Mac</b></a>
   &nbsp;·&nbsp; <a href="https://knightyo.github.io/blackdisk/">Website</a>
   &nbsp;·&nbsp; <a href="#what-it-does">What it does</a>
   &nbsp;·&nbsp; <a href="#how-to-use-it">How to use it</a>
@@ -10,7 +10,7 @@
 </p>
 
 Your drive is full and nothing tells you why. Blackdisk scans it, shows every folder by size and lets you
-clean up without breaking anything. It is free and open source, for Windows and Linux. The Mac version is in development.
+clean up without breaking anything. It is free and open source, for Windows, Linux and Mac. The Mac app is a first version.
 
 <p align="center"><img src="docs/demo.webp" alt="Clicking through the rings, from the whole drive into a game folder and back" width="100%"></p>
 
@@ -44,7 +44,7 @@ Blackdisk remembers how big everything was at the last scans. When 40 GB is sudd
 
 ### Cleans up without regrets
 
-Drag things into the bar at the bottom, look at the list once more and delete them. They go to the Recycle Bin (the Trash on Linux), and one
+Drag things into the bar at the bottom, look at the list once more and delete them. They go to the Recycle Bin (the Trash on Linux and Mac), and one
 click on **Undo** brings them back. Blackdisk also points out caches and build files, which programs make again when they need them.
 
 <img src="docs/delete.webp" alt="The question before deleting, with a list of what goes to the Recycle Bin" width="100%">
@@ -56,7 +56,7 @@ click on **Undo** brings them back. Blackdisk also points out caches and build f
 | **Windows** | `Blackdisk_…_x64-setup.exe` | Tested on Windows 11 |
 | **Linux** | `Blackdisk_…_amd64.deb` | Ubuntu, Debian and Mint, tested on Ubuntu 22.04 |
 | **Linux** | `Blackdisk_…_amd64.AppImage` | Other distributions |
-| **Mac** | | In development |
+| **Mac** | `Blackdisk_…_universal.dmg` | First version, for macOS 13 or newer. Tested on macOS 26 with an Apple chip, not yet with an Intel one |
 
 **[Get the file for your computer](https://github.com/knightyo/blackdisk/releases/latest)**, then:
 
@@ -76,6 +76,15 @@ When there is a new version, a button appears at the top. One click installs it.
 The fast scan is for ext4 drives, which is what Ubuntu, Debian and Mint use, and for the older ext2 and ext3. Btrfs and others are scanned folder by folder.
 
 The Linux app doesn't tell you about new versions yet, so look here now and then.
+
+### On a Mac
+
+1. Open the `.dmg` and drag Blackdisk into Applications.
+2. Open it. Your Mac says it can't check the app, because it has no paid signature yet. Click **Done**.
+3. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
+4. Click **Scan** and allow the folders your Mac asks about. A folder you don't allow isn't counted.
+
+The Mac app doesn't tell you about new versions yet either. If something doesn't work, please [open an issue](https://github.com/knightyo/blackdisk/issues).
 
 ## Fast and small
 
@@ -101,7 +110,7 @@ Measured on a rented server from GitHub with Ubuntu 22.04 and about a million fi
 
 ## Is it safe?
 
-- **Nothing is deleted for good behind your back.** Things go to the Recycle Bin first. Only the button *Empty Recycle Bin* (*Empty Trash* on Linux) removes them for good, and it asks before it does.
+- **Nothing is deleted for good behind your back.** Things go to the Recycle Bin first. Only the button *Empty Recycle Bin* (*Empty Trash* on Linux and Mac) removes them for good, and it asks before it does.
 - **Your system is off limits.** System folders and files have a lock and can't be deleted from the app.
 - **Your files stay your business.** Blackdisk reads names and sizes, not what is inside your files, and sends nothing about them anywhere. The only thing it goes online for is asking GitHub whether there is a new version.
 - **Updates are signed.** An update that was tampered with is refused.
@@ -133,7 +142,7 @@ cargo run --release --manifest-path scanner/Cargo.toml --example compare -- C:\ 
 <summary><b>How "What grew" remembers</b></summary>
 <br>
 
-Every scan saves the size of each file and folder of 1 MB or more in `%LOCALAPPDATA%\app.blackdisk.desktop\history` (`~/.local/share/app.blackdisk.desktop/history` on Linux), about
+Every scan saves the size of each file and folder of 1 MB or more in `%LOCALAPPDATA%\app.blackdisk.desktop\history` (`~/.local/share/app.blackdisk.desktop/history` on Linux, `~/Library/Application Support/app.blackdisk.desktop/history` on a Mac), about
 half a megabyte for a million entries. There are no names in it, only a code for each path. The last two scans are kept, the first of
 each day for a week and the first of each week for five weeks. Scans with and without administrator rights are compared separately, because they don't see the same files.
 
@@ -173,7 +182,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 The test that really empties the Recycle Bin only runs when asked for, and refuses to when there is anything in it:
 `cargo test --manifest-path src-tauri/Cargo.toml empties -- --ignored`
 
-Every push is tested on Windows, macOS and Linux by `.github/workflows/build.yml`. The Linux files of a release come from there.
+Every push is tested on Windows, macOS and Linux by `.github/workflows/build.yml`. The Linux and Mac files of a release come from there.
 
 For a release, raise the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json`, run `npm run release`
 and upload the two files from `release/` to a GitHub release named `v` plus the version. That needs the private signing key, which is not in this project.

@@ -13,12 +13,14 @@ function motion() {
 motion();
 reduced.addEventListener("change", motion);
 
-/* On Linux, the Linux button comes first */
-if (/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) {
-  const [windows, linux] = document.querySelectorAll(".actions .btn");
+/* On Linux and Mac, their own button comes first */
+const system = /Android|iPhone|iPad/.test(navigator.userAgent) ? "" : navigator.userAgent.match(/Linux|Mac/)?.[0];
+if (system) {
+  const [windows, other] = document.querySelectorAll(".actions .btn");
   windows.classList.remove("main");
-  linux.classList.add("main");
-  windows.before(linux);
+  other.classList.add("main");
+  other.textContent = `Download for ${system}`;
+  windows.before(other);
 }
 
 /* The live rings, drawn by the same code as in the app */
