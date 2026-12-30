@@ -421,10 +421,20 @@ fn undo(app: State<App>) -> Reply<Vec<(String, String)>> {
     Ok(failed)
 }
 
-/// How many things are in the Recycle Bin, and their size.
+/// How many things are in the Recycle Bin, their size, and whether we may not look inside.
 #[tauri::command(async)]
-fn bin_content() -> (u64, u64) {
-    bin::content()
+fn bin_content() -> (u64, u64, bool) {
+    let (items, bytes) = bin::content();
+    (items, bytes, bin::is_closed())
+}
+
+/// Shows the Trash in Finder, for when only Finder may look inside.
+#[tauri::command(async)]
+fn open_bin() {
+    #[cfg(target_os = "macos")]
+    if let Some(home) = system::home() {
+        let _ = std::process::Command::new("open").arg(home.join(".Trash")).status();
+    }
 }
 
 /// Deletes what is in the Recycle Bin for good. Returns the bytes freed.
@@ -500,7 +510,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(App::default())
-        .invoke_handler(tauri::generate_handler![drives, pick_folder, scan, cancel_scan, view, children, largest_files, kinds, growth, recycle, undo, bin_content, empty_bin, reveal, find_update, install_update, is_admin, restart_as_admin])
+        .invoke_handler(tauri::generate_handler![drives, pick_folder, scan, cancel_scan, view, children, largest_files, kinds, growth, recycle, undo, bin_content, open_bin, empty_bin, reveal, find_update, install_update, is_admin, restart_as_admin])
         .run(tauri::generate_context!())
         .expect("the window could not be opened");
 }

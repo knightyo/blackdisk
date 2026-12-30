@@ -21,8 +21,8 @@ class Store {
   busy = $state(false);
   /** The question on screen: "delete", "empty" or nothing */
   confirming = $state(null);
-  /** What is in the Recycle Bin: `{ items, bytes }` */
-  bin = $state.raw({ items: 0, bytes: 0 });
+  /** What is in the Recycle Bin: `{ items, bytes }`, or `closed` when a Mac keeps us out */
+  bin = $state.raw({ items: 0, bytes: 0, closed: false });
   toast = $state.raw(null);
   /** Number of a newer version, when there is one */
   update = $state(null);
@@ -68,8 +68,12 @@ class Store {
   }
 
   async loadBin() {
-    const [items, bytes] = await invoke("bin_content");
-    this.bin = { items, bytes };
+    const [items, bytes, closed] = await invoke("bin_content");
+    this.bin = { items, bytes, closed };
+  }
+
+  openBin() {
+    invoke("open_bin");
   }
 
   async askEmpty() {

@@ -131,6 +131,8 @@
         <button class="btn main" disabled={store.busy} onclick={() => (store.confirming = "delete")}><Icon name="trash" />Delete {size(store.total)}</button>
       {:else if store.bin.items}
         <button class="btn" disabled={store.busy} onclick={() => store.askEmpty()}>Empty {BIN}<span class="meta">{size(store.bin.bytes)}</span></button>
+      {:else if store.bin.closed}
+        <button class="btn" onclick={() => store.openBin()}>Open {BIN}</button>
       {/if}
     </div>
   </footer>

@@ -59,6 +59,12 @@ fn things(can: &Can) -> Vec<PathBuf> {
     fs::read_dir(&can.files).into_iter().flatten().flatten().filter(|e| e.file_name() != ".DS_Store").map(|e| e.path()).collect()
 }
 
+/// macOS keeps apps out of the Trash until they get full disk access. Moving things
+/// there always works.
+pub fn is_closed() -> bool {
+    cfg!(target_os = "macos") && home().is_some_and(|h| fs::read_dir(h.join(".Trash")).is_err_and(|e| e.kind() == ErrorKind::PermissionDenied))
+}
+
 /// How many things are in the Trash of all drives, and their size.
 pub fn content() -> (u64, u64) {
     let mut sum = (0, 0);
@@ -244,11 +250,43 @@ pub fn put_back(landed: &str, original: &str) -> Answer<()> {
     if fs::symlink_metadata(thing).is_err_and(|e| e.kind() == ErrorKind::NotFound) {
         return Err("is no longer in the Trash");
     }
-    fs::rename(thing, original).map_err(|_| "could not be put back, it is still in the Trash")?;
+    if let Err(e) = fs::rename(thing, original) {
+        #[cfg(target_os = "macos")]
+        if e.kind() == ErrorKind::PermissionDenied {
+            return ask_finder(landed, original);
+        }
+        let _ = e;
+        return Err("could not be put back, it is still in the Trash");
+    }
     if let Some(can) = thing.parent().filter(|_| cfg!(not(target_os = "macos"))).and_then(Path::parent) {
         forget_note(&linux_can(can, None), thing);
     }
     Ok(())
+}
+
+/// Finder may take things out of the Trash when we may not. macOS asks once whether
+/// this app may use Finder.
+#[cfg(target_os = "macos")]
+fn ask_finder(landed: &str, original: &str) -> Answer<()> {
+    // The paths are handed over as they are, so nothing in a name can be run
+    const SCRIPT: &str = "on run argv
+        set thing to POSIX file (item 1 of argv)
+        set there to POSIX file (item 2 of argv)
+        tell application \"Finder\"
+            set back to move thing to there
+            if (item 3 of argv) is not \"\" then set name of back to (item 3 of argv)
+        end tell
+    end run";
+    let (from, to) = (Path::new(landed), Path::new(original));
+    let folder = to.parent().and_then(Path::to_str).unwrap_or("/");
+    // The Trash gives a second thing with the same name another one. Finder writes : as /
+    let name = to.file_name().filter(|n| Some(*n) != from.file_name()).map(|n| n.to_string_lossy().replace(':', "/")).unwrap_or_default();
+    let ran = std::process::Command::new("/usr/bin/osascript").args(["-e", SCRIPT, landed, folder, &name]).output();
+    if ran.is_ok_and(|o| o.status.success()) && fs::symlink_metadata(to).is_ok() {
+        Ok(())
+    } else {
+        Err("could not be put back from here. Open the Trash, right-click it and choose Put Back")
+    }
 }
 
 /// The Trash has no limit here.
@@ -314,6 +352,28 @@ mod tests {
         assert!(fs::symlink_metadata(&link).is_err());
         assert_eq!(fs::read_to_string(dir.join("real.txt")).unwrap(), "stays");
         put_back(&landed, &link).unwrap();
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Needs a screen and the right to use Finder: cargo test finder -- --ignored
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "uses Finder"]
+    fn finder_puts_it_back() {
+        let dir = place("finder");
+        let path = dir.join("a \"film\" é.txt").to_str().unwrap().to_string();
+        fs::write(&path, "first").unwrap();
+        let first = recycle(vec![path.clone()]).remove(0).unwrap();
+        fs::write(&path, "second").unwrap();
+        let second = recycle(vec![path.clone()]).remove(0).unwrap();
+        assert_ne!(first, second);
+        // The second one got another name in the Trash
+        assert_eq!(ask_finder(&second, &path), Ok(()));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "second");
+        fs::remove_file(&path).unwrap();
+        assert_eq!(ask_finder(&first, &path), Ok(()));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "first");
+        assert!(ask_finder(&first, &dir.join("other").to_str().unwrap()).is_err());
         fs::remove_dir_all(dir).unwrap();
     }
 

@@ -118,6 +118,11 @@ pub fn recycle(paths: Vec<String>) -> Vec<std::result::Result<String, &'static s
     in_shell(move || paths.iter().map(|p| recycle_one(p)).collect()).unwrap_or_else(|| vec![Err("could not be moved, Windows did not respond"); count])
 }
 
+/// Only a Mac keeps apps out of it.
+pub fn is_closed() -> bool {
+    false
+}
+
 /// How many things are in the Recycle Bins of all drives, and their size.
 pub fn content() -> (u64, u64) {
     let mut info = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };

@@ -8,6 +8,8 @@
   <string>To count how much space your documents take up. File contents are not read.</string>
   <key>NSDownloadsFolderUsageDescription</key>
   <string>To count how much space your downloads take up. File contents are not read.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>To let Finder put things back from the Trash when you click Undo.</string>
   <key>NSRemovableVolumesUsageDescription</key>
   <string>To count how much space the files on this drive take up. File contents are not read.</string>
 </dict>
