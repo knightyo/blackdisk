@@ -11,10 +11,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
     name: ${{ matrix.name }}
@@ -70,10 +66,13 @@ jobs:
           cat > use.sh <<'END'
           src-tauri/target/release/blackdisk & app=$!
           for i in $(seq 40); do win=$(xdotool search --name '^Blackdisk$' | tail -1) && [ -n "$win" ] && break; sleep 0.5; done
+          look() { xdotool mousemove $1 $2 click 1; sleep $3; import -window root shots/$4.png; }
           sleep 6; import -window root shots/1-home.png
-          xdotool mousemove 1015 185 click 1
-          sleep 25; import -window root shots/2-rings.png
-          xdotool mousemove 44 224 click 1; sleep 4; import -window root shots/3-files.png
+          look 995 316 20 2-rings
+          look 44 216 3 3-files
+          look 44 260 3 4-types
+          look 44 172 3 5-tree
+          look 44 84 3 6-rings-again
           ps -o rss,comm -e | grep -iE 'blackdisk|webkit' || true
           kill -0 $app
           kill $app
