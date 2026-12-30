@@ -71,7 +71,9 @@ When there is a new version, a button appears at the top. One click installs it.
 ### On Linux
 
 1. Open the `.deb` to install it, or run `sudo apt install ./Blackdisk_*_amd64.deb` in its folder. For the AppImage, allow it to run with `chmod +x` and open it.
-2. Click **Scan**. The table that makes it so fast on Windows doesn't exist here, so it goes folder by folder and a full drive can take a minute or more.
+2. Click **Scan** and type your password when Linux asks for it. That is what makes the scan so fast. If you close the question it works too, only slower.
+
+The fast scan is for ext4 drives, which is what Ubuntu, Debian and Mint use, and for the older ext2 and ext3. Btrfs and others are scanned folder by folder.
 
 The Linux app doesn't tell you about new versions yet, so look here now and then.
 
@@ -87,6 +89,15 @@ On Windows:
 | Download | 1.7 MB |
 
 Measured on one PC with Windows 11, a Ryzen 9 3900X and a 1 TB NVMe drive with about a million files and folders. On a hard disk or an older PC it takes longer.
+
+On Linux:
+
+| | |
+| --- | --- |
+| Scanning a whole ext4 drive with your password | about **3 seconds**, and well under a second when you scan it again |
+| The same drive without your password | 20 to 75 seconds |
+
+Measured on a rented server from GitHub with Ubuntu 22.04 and about a million files. Typing the password is not included.
 
 ## Is it safe?
 
@@ -105,6 +116,10 @@ The scanner and everything that touches files is Rust, the window is [Tauri](htt
 
 NTFS keeps one table with every file on the drive, the MFT. With administrator rights Blackdisk reads that table directly
 instead of walking through the folders: one handle, unbuffered, up to 16 reads at the same time. Everything ends up in a compact tree of 16 bytes per file plus its name.
+
+On Linux an ext4 drive has tables with the size of every file, and the names are in the blocks of each folder. Blackdisk reads the
+tables first and then those blocks in the order they have on the disk. The app itself never gets more rights. A second copy without a
+window does, after you typed your password. All it can do is read this list and hand it over, and then it is gone.
 
 Without those rights, and for single folders, it goes folder by folder on several threads. To compare both, from an administrator terminal:
 
@@ -168,11 +183,12 @@ and upload the two files from `release/` to a GitHub release named `v` plus the 
 
 | Folder | What it does |
 | --- | --- |
-| `scanner/src/mft.rs` | The fast scan |
+| `scanner/src/mft.rs`, `ext4.rs` | The fast scan on Windows and Linux |
 | `scanner/src/lib.rs` | The scan folder by folder |
 | `scanner/src/list_unix.rs` | Reads folders on Linux and Mac, and stays on one drive |
 | `scanner/src/snapshot.rs` | Remembers sizes and finds what grew |
 | `src-tauri/src/main.rs` | Commands the screens call |
+| `src-tauri/src/helper.rs` | Asks for the password on Linux and gets the list of files |
 | `src-tauri/src/bin.rs`, `trash.rs` | Recycle Bin and Trash, undo and emptying |
 | `src-tauri/src/windows.rs`, `unix.rs` | Drives, rights and the file manager |
 | `src-tauri/src/protect.rs` | What may never be deleted |

@@ -32,7 +32,7 @@
           <h1>See what fills your drive</h1>
           <p>Blackdisk is built in Rust and can scan a whole Windows drive in under a second. Every folder becomes a slice you can click into, so you find the big things right away.</p>
           <div class="actions">
-            <a class="btn main" data-os="windows" href="https://github.com/Aydinhodev/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_x64-setup.exe">{{icon download}}Download for Windows</a>
+            <a class="btn main" data-os="windows" href="https://github.com/Aydinhodev/blackdisk/releases/download/v0.1.2/Blackdisk_0.1.2_x64-setup.exe">{{icon download}}Download for Windows</a>
             <a class="btn" data-os="linux" href="#get">Download for Linux</a>
           </div>
           <p class="fine">Free and open source. Mac version in development</p>
@@ -94,7 +94,7 @@
           <div class="lane" data-time="27"><span>Folder by folder</span><b><i>0.0</i> s</b><div class="ticks"><div class="lit"></div></div></div>
           <button class="btn again" type="button">{{icon rotate-ccw}}Run it again</button>
         </div>
-        <p class="fine">Measured on one PC with Windows 11, a Ryzen 9 3900X and a 1 TB NVMe drive with about a million files and folders. A hard disk or an older PC takes longer, and Linux always goes folder by folder.</p>
+        <p class="fine">Measured on one PC with Windows 11, a Ryzen 9 3900X and a 1 TB NVMe drive with about a million files and folders. A hard disk or an older PC takes longer, and Linux has its own way to do this.</p>
         <div class="rust">
           <h3>Built in Rust to stay fast and small</h3>
           <dl>
@@ -119,7 +119,7 @@
       <section class="get" id="get">
         <h2>Find out where your space went</h2>
         <ul class="files">
-          <li><h3>Windows</h3><p>Windows 11, 1.7 MB</p><a class="btn main" href="https://github.com/Aydinhodev/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_x64-setup.exe">{{icon download}}Installer</a></li>
+          <li><h3>Windows</h3><p>Windows 11, 1.7 MB</p><a class="btn main" href="https://github.com/Aydinhodev/blackdisk/releases/download/v0.1.2/Blackdisk_0.1.2_x64-setup.exe">{{icon download}}Installer</a></li>
           <li><h3>Linux</h3><p>Ubuntu, Debian and Mint, 2 MB</p><a class="btn main" href="https://github.com/Aydinhodev/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_amd64.deb">{{icon download}}.deb</a></li>
           <li><h3>Linux</h3><p>Other distributions, 79 MB</p><a class="btn main" href="https://github.com/Aydinhodev/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_amd64.AppImage">{{icon download}}AppImage</a></li>
           <li class="soon"><h3>Mac</h3><p>In development</p></li>
@@ -137,12 +137,12 @@
             <h3>On Linux</h3>
             <ol>
               <li>Open the .deb to install it. For the AppImage, allow it to run as a program in its properties, then open it.</li>
-              <li>Click Scan. There is no such table on Linux, so it goes folder by folder and a full drive can take a minute or more.</li>
+              <li>Click Scan and type your password when Linux asks. On an ext4 drive, like the one Ubuntu sets up, a million files then take a few seconds. If you close the question, it goes folder by folder and takes longer.</li>
               <li>New versions are on this page. The Linux app doesn't tell you about them yet.</li>
             </ol>
           </div>
         </div>
-        <p class="fine">Version {{version}}, tested on Windows 11 and Ubuntu 22.04</p>
+        <p class="fine">Version {{version}} for Linux, tested on Ubuntu 22.04. Version 0.1.2 for Windows, tested on Windows 11</p>
       </section>
     </main>
 
