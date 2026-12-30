@@ -36,6 +36,15 @@ jobs:
           open src-tauri/target/release/bundle/macos/Blackdisk.app
           sleep 4
           ./use-mac "$(pgrep -x blackdisk)" "$HOME/blackdisk-test"
+      - name: What macOS decided about the app
+        if: always()
+        run: |
+          mkdir -p shots
+          { sw_vers; csrutil status
+            sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" 'select service, client, auth_value from access'
+            echo "--- own"; sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" 'select service, client, auth_value from access'
+            echo "--- log"; log show --last 6m --info --predicate 'subsystem == "com.apple.TCC"' | grep -iE 'blackdisk' | cut -c1-400 | head -60
+          } > shots/tcc.txt 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

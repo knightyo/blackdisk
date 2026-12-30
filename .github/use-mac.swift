@@ -141,7 +141,10 @@ func pick() {
     if let field { mouse(field) }
     key(0, .maskCommand)
     type("blackdisk-film")
-    click("Add to the basket: blackdisk-film.mkv", seconds: 8)
+    // The rows still move until only the film is left
+    let alone = wait(8) { all(blackdisk).filter { names($0).contains { $0.hasPrefix("Add to the basket") } }.count == 1 ? true : nil }
+    check("the search leaves only the film", alone == true)
+    click("Add to the basket: blackdisk-film.mkv")
 }
 func delete() {
     click("Delete ")
@@ -191,7 +194,7 @@ key(36)
 sleep(2)
 shot("12-chosen")
 key(36)
-check("one folder is scanned", wait(20) { answer(); return find("AXButton", "Rescan") != nil && find("AXStaticText", "second.bin") != nil ? true : nil } == true)
+check("one folder is scanned", wait(20) { answer(); return find("AXButton", "Rescan") != nil && find("AXButton", "Add to the basket: second.bin") != nil ? true : nil } == true)
 shot("13-folder")
 
 run("/bin/ps", "-axo", "rss,comm")
