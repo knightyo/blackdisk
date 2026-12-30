@@ -209,8 +209,10 @@ fn a_file_with_several_names_always_counts_in_the_same_place() {
 #[test]
 fn a_whole_drive_stays_on_that_drive() {
     let t = scan("/", &Progress::default()).unwrap();
-    let whole = std::process::Command::new("df").args(["-kP", "/"]).output().unwrap();
-    let used: u64 = String::from_utf8_lossy(&whole.stdout).lines().nth(1).unwrap().split_whitespace().nth(2).unwrap().parse().unwrap();
+    // A Mac has the system and your files on two volumes, and df only looks at one
+    let volumes: &[&str] = if cfg!(target_os = "macos") { &["/", "/System/Volumes/Data"] } else { &["/"] };
+    let df = std::process::Command::new("df").arg("-kP").args(volumes).output().unwrap();
+    let used: u64 = String::from_utf8_lossy(&df.stdout).lines().skip(1).map(|l| l.split_whitespace().nth(2).unwrap().parse::<u64>().unwrap()).sum();
     println!("{} files, {} GB found, df says {} GB used, {} folders locked", t.files(0), t.size(0) >> 30, used >> 20, t.unreadable);
     assert!(t.files(0) > 10_000);
     assert!(t.size(0) >> 10 < used + used / 2, "something was counted twice");
