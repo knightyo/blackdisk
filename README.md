@@ -95,7 +95,7 @@ On Linux:
 | | |
 | --- | --- |
 | Scanning a whole ext4 drive with your password | about **3 seconds**, and well under a second when you scan it again |
-| The same drive without your password | 20 to 75 seconds |
+| The same drive without your password | 20 to 80 seconds |
 
 Measured on a rented server from GitHub with Ubuntu 22.04 and about a million files. Typing the password is not included.
 
