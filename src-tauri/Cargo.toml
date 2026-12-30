@@ -27,6 +27,9 @@ windows = { version = "0.61", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 windows-core = "0.61"
+# Already part of Tauri, to tell WebView2 when it can use less memory
+webview2-com = "0.39"
+webview2-core = { package = "windows-core", version = "0.62" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

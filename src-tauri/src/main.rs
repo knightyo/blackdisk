@@ -237,7 +237,7 @@ fn read(root: &str, progress: &Progress) -> Option<Tree> {
 
 /// Resolves to false when the scan was cancelled.
 #[tauri::command]
-async fn scan(app: State<'_, App>, root: String, progress: Channel<(u64, u64)>) -> Reply<bool> {
+async fn scan(_window: tauri::Window, app: State<'_, App>, root: String, progress: Channel<(u64, u64)>) -> Reply<bool> {
     let state = Arc::new(Progress::default());
     {
         let mut current = app.progress.lock().unwrap_or_else(|e| e.into_inner());
@@ -279,6 +279,8 @@ async fn scan(app: State<'_, App>, root: String, progress: Channel<(u64, u64)>) 
         std::thread::spawn(move || history.save(time, &snapshot));
     }
     *app.session() = Some(Session { tree, capacity, undo: Vec::new(), history, time });
+    #[cfg(windows)]
+    system::check_memory(&_window, false);
     Ok(true)
 }
 
@@ -526,6 +528,12 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(App::default())
+        .on_window_event(|_window, _event| {
+            #[cfg(windows)]
+            if let tauri::WindowEvent::Focused(focused) = _event {
+                system::check_memory(_window, *focused);
+            }
+        })
         .invoke_handler(tauri::generate_handler![drives, pick_folder, scan, cancel_scan, view, children, largest_files, kinds, growth, recycle, undo, bin_content, open_bin, empty_bin, reveal, find_update, install_update, is_admin, restart_as_admin])
         .run(tauri::generate_context!())
         .expect("the window could not be opened");

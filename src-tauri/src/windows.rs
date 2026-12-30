@@ -7,7 +7,7 @@ use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION_TYPE, TOKEN_
 use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::UI::Shell::{IsUserAnAdmin, ShellExecuteW};
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_SHOWNORMAL};
 use windows_core::{HSTRING, PCWSTR, w};
 
 fn wide_text(buffer: &[u16]) -> String {
@@ -109,6 +109,55 @@ pub fn before_window() -> bool {
         unsafe { std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", local.join("app.blackdisk.desktop").join("admin")) };
     }
     true
+}
+
+/// WebView2, which draws the window, gives memory back while the app isn't used.
+/// Everything keeps running, and with the next click it takes what it needs again.
+/// WebView2 can take the focus even while the window is minimized, so the event
+/// alone doesn't decide. Also called after a scan, which fills the page again.
+pub fn check_memory(window: &tauri::Window, focused: bool) {
+    use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+    static TURN: AtomicU32 = AtomicU32::new(0);
+
+    let turn = TURN.fetch_add(1, SeqCst) + 1;
+    if focused && !window.is_minimized().unwrap_or(false) {
+        use_less_memory(window, false);
+    }
+    // Not for a quick look at another window, and a new page has to be drawn first
+    let window = window.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        if TURN.load(SeqCst) == turn {
+            use_less_memory(&window, !in_front(&window));
+        }
+    });
+}
+
+fn in_front(window: &tauri::Window) -> bool {
+    // SAFETY: no arguments, only asks which window is in front.
+    let front = unsafe { GetForegroundWindow() };
+    window.hwnd().is_ok_and(|own| own.0 == front.0) && !window.is_minimized().unwrap_or(false)
+}
+
+fn use_less_memory(window: &tauri::Window, less: bool) {
+    use tauri::Manager;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, ICoreWebView2_19};
+    use webview2_core::Interface;
+
+    let Some(view) = window.app_handle().get_webview_window(window.label()) else { return };
+    let _ = view.with_webview(move |view| {
+        // SAFETY: plain calls on the thread of the window. Older versions of WebView2
+        // don't know this one, and then nothing changes.
+        unsafe {
+            if let Ok(view) = view.controller().CoreWebView2().and_then(|v| v.cast::<ICoreWebView2_19>()) {
+                let _ = view.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL);
+                // It only cleans up at the moment this changes, so always from normal to low
+                if less {
+                    let _ = view.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
+                }
+            }
+        }
+    });
 }
 
 pub fn reveal(path: &str) -> Result<(), String> {
