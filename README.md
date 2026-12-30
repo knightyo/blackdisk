@@ -1,8 +1,8 @@
 <p align="center"><img src="docs/banner.webp" alt="Blackdisk: see what fills your drive" width="100%"></p>
 
 <p align="center">
-  <a href="https://github.com/Aydinhodev/blackdisk/releases/latest"><b>Download for Windows and Linux</b></a>
-  &nbsp;·&nbsp; <a href="https://aydinhodev.github.io/blackdisk/">Website</a>
+  <a href="https://github.com/knightyo/blackdisk/releases/latest"><b>Download for Windows and Linux</b></a>
+  &nbsp;·&nbsp; <a href="https://knightyo.github.io/blackdisk/">Website</a>
   &nbsp;·&nbsp; <a href="#what-it-does">What it does</a>
   &nbsp;·&nbsp; <a href="#how-to-use-it">How to use it</a>
   &nbsp;·&nbsp; <a href="#is-it-safe">Is it safe?</a>
@@ -58,7 +58,7 @@ click on **Undo** brings them back. Blackdisk also points out caches and build f
 | **Linux** | `Blackdisk_…_amd64.AppImage` | Other distributions |
 | **Mac** | | In development |
 
-**[Get the file for your computer](https://github.com/Aydinhodev/blackdisk/releases/latest)**, then:
+**[Get the file for your computer](https://github.com/knightyo/blackdisk/releases/latest)**, then:
 
 ### On Windows
 

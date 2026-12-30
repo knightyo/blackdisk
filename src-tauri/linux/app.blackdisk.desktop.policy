@@ -3,7 +3,7 @@
 <!-- What the question for the password says. It only covers reading the list of files. -->
 <policyconfig>
   <vendor>Blackdisk</vendor>
-  <vendor_url>https://github.com/Aydinhodev/blackdisk</vendor_url>
+  <vendor_url>https://github.com/knightyo/blackdisk</vendor_url>
   <action id="app.blackdisk.desktop.read-drive">
     <description>Read the list of files on a drive</description>
     <message>Blackdisk wants to read the list of files on this drive, to scan it in seconds</message>
