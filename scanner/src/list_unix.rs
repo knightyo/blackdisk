@@ -168,6 +168,7 @@ impl<'a> Lister<'a> {
     }
 
     /// Returns false when the folder could not be opened.
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     pub fn each(&mut self, path: &[u8], mut f: impl FnMut(Entry)) -> bool {
         #[cfg(target_os = "macos")]
         if let Some(opened) = self.many(path, &mut f) {

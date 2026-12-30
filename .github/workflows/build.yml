@@ -41,7 +41,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev xvfb xdotool imagemagick dbus-x11
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev xvfb xdotool imagemagick dbus-x11 policykit-1 libfuse2 attr btrfs-progs
       - run: rustup update stable && rustup default stable
       - if: runner.os == 'macOS'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
@@ -60,33 +60,17 @@ jobs:
       - name: Build the app
         run: npx tauri build ${{ matrix.args }}
 
+      - name: Compare the fast scan with the normal one on Linux
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --release --manifest-path scanner/Cargo.toml --examples
+          sudo bash .github/drives.sh scanner/target/release/examples/compare
       - name: Install the .deb and use the app on Linux
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install -y ./src-tauri/target/release/bundle/deb/*.deb
-          cat /usr/share/applications/Blackdisk.desktop; dpkg -L blackdisk
-          mkdir -p shots big/films && head -c 300M /dev/urandom > big/films/film.mkv
-          cat > use.sh <<'END'
-          /usr/bin/blackdisk & app=$!
-          for i in $(seq 40); do win=$(xdotool search --name '^Blackdisk$' | tail -1) && [ -n "$win" ] && break; sleep 0.5; done
-          look() { xdotool mousemove $1 $2 click 1; sleep $3; import -window root shots/$4.png; }
-          sleep 6; import -window root shots/1-home.png
-          look 995 316 20 2-rings
-          look 44 216 3 3-files
-          look 44 260 3 4-types
-          look 44 172 3 5-tree
-          look 44 84 3 6-rings-again
-          ps -o rss,comm -e | grep -iE 'blackdisk|webkit' || true
-          kill -0 $app
-          kill $app
-          sleep 2
-          file=$(ls src-tauri/target/release/bundle/appimage/*.AppImage); chmod +x "$file"
-          "$file" --appimage-extract-and-run & sleep 12
-          import -window root shots/7-appimage.png
-          xdotool search --name '^Blackdisk$'
-          pkill -x blackdisk || true
-          END
-          dbus-run-session -- xvfb-run -a -s "-screen 0 1240x800x24" bash use.sh
+          cat /usr/share/applications/Blackdisk.desktop; dpkg -L blackdisk; dpkg -s blackdisk | grep -E 'Depends|Recommends'
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1240x800x24" bash .github/use-linux.sh
       - name: Let Finder put something back on a Mac
         if: runner.os == 'macOS'
         run: cargo test --manifest-path src-tauri/Cargo.toml finder -- --ignored --nocapture
