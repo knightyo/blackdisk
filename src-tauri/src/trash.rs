@@ -268,13 +268,14 @@ pub fn put_back(landed: &str, original: &str) -> Answer<()> {
 /// this app may use Finder.
 #[cfg(target_os = "macos")]
 fn ask_finder(landed: &str, original: &str) -> Answer<()> {
-    // The paths are handed over as they are, so nothing in a name can be run
+    // The paths are handed over as they are, so nothing in a name can be run. Finder has
+    // words of its own, like "back", that can't be used as a name here
     const SCRIPT: &str = "on run argv
         set thing to POSIX file (item 1 of argv)
         set there to POSIX file (item 2 of argv)
         tell application \"Finder\"
-            set back to move thing to there
-            if (item 3 of argv) is not \"\" then set name of back to (item 3 of argv)
+            set moved to move thing to there
+            if (item 3 of argv) is not \"\" then set name of moved to (item 3 of argv)
         end tell
     end run";
     let (from, to) = (Path::new(landed), Path::new(original));
