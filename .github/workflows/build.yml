@@ -5,6 +5,7 @@ name: Build
 on:
   push:
     branches: [main, mac-linux]
+    paths-ignore: [site/**, docs/**, README.md, .github/workflows/site.yml]
   pull_request:
   workflow_dispatch:
 

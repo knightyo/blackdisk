@@ -2,6 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/Aydinhodev/blackdisk/releases/latest"><b>Download for Windows and Linux</b></a>
+  &nbsp;·&nbsp; <a href="https://aydinhodev.github.io/blackdisk/">Website</a>
   &nbsp;·&nbsp; <a href="#what-it-does">What it does</a>
   &nbsp;·&nbsp; <a href="#how-to-use-it">How to use it</a>
   &nbsp;·&nbsp; <a href="#is-it-safe">Is it safe?</a>
@@ -176,6 +177,7 @@ and upload the two files from `release/` to a GitHub release named `v` plus the 
 | `src-tauri/src/windows.rs`, `unix.rs` | Drives, rights and the file manager |
 | `src-tauri/src/protect.rs` | What may never be deleted |
 | `src/lib/rings.js` | Draws the rings |
+| `site/` | The website. `npm run site:show` opens it on your own computer |
 
 </details>
 

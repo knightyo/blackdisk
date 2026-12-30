@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Blackdisk: see what fills your drive</title>
+    <meta name="description" content="A fast, free disk space viewer for Windows and Linux, built in Rust. Every folder on your drive as rings you can click through." />
+    <meta name="theme-color" content="#0a0a0b" />
+    <meta property="og:title" content="Blackdisk: see what fills your drive" />
+    <meta property="og:description" content="A fast, free disk space viewer for Windows and Linux, built in Rust" />
+    <meta property="og:image" content="https://aydinhodev.github.io/blackdisk/share.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <a class="skip" href="#story">Skip to the content</a>
+    <header class="glass">
+      <a class="logo" href="#top"><img src="./icon.png" alt="" width="24" height="24" />Blackdisk</a>
+      <nav aria-label="Main">
+        <a href="#screens">Screens</a>
+        <a href="#speed">Speed</a>
+        <a href="#safety">Safety</a>
+        <a href="https://github.com/Aydinhodev/blackdisk">GitHub</a>
+      </nav>
+      <a class="btn small" href="#get">Download</a>
+    </header>
+
+    <main id="top">
+      <div class="story" id="story">
+        <section class="chapter hero" data-chapter="drive">
+          <h1>See what fills your drive</h1>
+          <p>Blackdisk is built in Rust and can scan a whole Windows drive in under a second. Every folder becomes a slice you can click into, so you find the big things right away.</p>
+          <div class="actions">
+            <a class="btn main" data-os="windows" href="https://github.com/Aydinhodev/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_x64-setup.exe">{{icon download}}Download for Windows</a>
+            <a class="btn" data-os="linux" href="#get">Download for Linux</a>
+          </div>
+          <p class="fine">Free and open source. Mac version in development</p>
+        </section>
+
+        <div class="stage">
+          <div class="disk">
+            <canvas aria-label="The rings of an invented drive with games, users, programs and Windows" role="img"></canvas>
+            <button class="hub" type="button" disabled>
+              {{icon arrow-up}}<span class="big"></span><span class="name"></span><span class="note"></span>
+            </button>
+          </div>
+          <p class="hint">This one is live, try a slice</p>
+          <button class="hint play" type="button">Animations are off on your device, play them here</button>
+        </div>
+
+        <div class="chapters">
+          <section class="chapter" data-chapter="inside">
+            <h2>Open a folder, get its rings</h2>
+            <p>The bigger the slice, the more space it takes. Every ring further out is one folder deeper. Here, a single game holds 118 GB.</p>
+          </section>
+          <section class="chapter" data-chapter="grew">
+            <h2>See which folder grew</h2>
+            <p>Blackdisk remembers the sizes from your last scans. When space suddenly disappears, it shows you where it went. Here, it's the holiday videos.</p>
+          </section>
+          <section class="chapter" data-chapter="free">
+            <h2>Clear out the leftovers</h2>
+            <p>Caches and build files are found for you. Look at the list once more and delete them. They wait in the Recycle Bin, so you can still undo it.</p>
+          </section>
+        </div>
+      </div>
+
+      <section class="screens" id="screens">
+        <div class="top">
+          <h2>Or read it as a list</h2>
+          <div class="tabs glass" role="tablist" aria-label="Screens">
+            <button type="button" role="tab" id="t-files" aria-controls="screen" aria-selected="true" data-note="The largest files on the whole drive in one list. Search by name or type, like mp4.">Biggest files</button>
+            <button type="button" role="tab" id="t-tree" aria-controls="screen" aria-selected="false" tabindex="-1" data-note="Every folder with its size and its share, for looking step by step.">Folder tree</button>
+            <button type="button" role="tab" id="t-types" aria-controls="screen" aria-selected="false" tabindex="-1" data-note="Games, videos or photos? Click a type to see its files.">File types</button>
+            <button type="button" role="tab" id="t-grew" aria-controls="screen" aria-selected="false" tabindex="-1" data-note="What got bigger since an earlier scan, with the biggest change on top.">What grew</button>
+          </div>
+        </div>
+        <div class="screen" id="screen" role="tabpanel" aria-labelledby="t-files">
+          <img data-for="t-files" class="on" src="../docs/files.webp" width="2048" height="1312" alt="Blackdisk with a list of the biggest files" />
+          <img data-for="t-tree" src="../docs/tree.webp" width="2048" height="1312" alt="Blackdisk with the folder tree" loading="lazy" />
+          <img data-for="t-types" src="../docs/types.webp" width="2048" height="1312" alt="Blackdisk with the space per type of file" loading="lazy" />
+          <img data-for="t-grew" src="../docs/grew.webp" width="2048" height="1312" alt="Blackdisk with a list of what got bigger" loading="lazy" />
+        </div>
+        <p class="under" aria-live="polite"></p>
+      </section>
+
+      <section class="speed" id="speed">
+        <div class="top">
+          <h2>A whole drive in 0.6&nbsp;seconds</h2>
+          <p>Windows keeps one table with every file on the drive. As administrator, Blackdisk reads that table directly instead of opening folder after folder. Here are both ways in real time.</p>
+        </div>
+        <div class="race">
+          <div class="lane fast" data-time="0.6"><span>Reading the table</span><b><i>0.0</i> s</b><div class="ticks"><div class="lit"></div></div></div>
+          <div class="lane" data-time="27"><span>Folder by folder</span><b><i>0.0</i> s</b><div class="ticks"><div class="lit"></div></div></div>
+          <button class="btn again" type="button">{{icon rotate-ccw}}Run it again</button>
+        </div>
+        <p class="fine">Measured on one PC with Windows 11, a Ryzen 9 3900X and a 1 TB NVMe drive with about a million files and folders. A hard disk or an older PC takes longer, and Linux always goes folder by folder.</p>
+        <div class="rust">
+          <h3>Built in Rust to stay fast and small</h3>
+          <dl>
+            <div><dt>Parts of the table read at the same time</dt><dd>Up to 16</dd></div>
+            <div><dt>Kept in memory for each file, next to its name</dt><dd>16 bytes</dd></div>
+            <div><dt>Memory Blackdisk itself uses on Windows, with about a million files and folders open</dt><dd>About 50 MB</dd></div>
+            <div><dt>The whole download for Windows</dt><dd>1.7 MB</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="safety" id="safety">
+        <h2>Careful with your files</h2>
+        <ul>
+          <li>{{icon undo-2}}<div><h3>Deleting can be undone</h3><p>Things go to the Recycle Bin, or the Trash on Linux, and one click brings them back. Only emptying the bin is final, and Blackdisk asks before it does.</p></div></li>
+          <li>{{icon lock}}<div><h3>Your system is off limits</h3><p>The folders and files of Windows or Linux have a lock and can't be deleted from the app.</p></div></li>
+          <li>{{icon hard-drive}}<div><h3>Your files stay on your PC</h3><p>It reads names and sizes, not what's inside your files. The only thing it goes online for is asking GitHub if there is a new version.</p></div></li>
+          <li>{{icon badge-check}}<div><h3>Updates are checked</h3><p>Every update is signed. One that was tampered with is refused.</p></div></li>
+        </ul>
+      </section>
+
+      <section class="get" id="get">
+        <h2>Find out where your space went</h2>
+        <ul class="files">
+          <li><h3>Windows</h3><p>Windows 11, 1.7 MB</p><a class="btn main" href="https://github.com/Aydinhodev/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_x64-setup.exe">{{icon download}}Installer</a></li>
+          <li><h3>Linux</h3><p>Ubuntu, Debian and Mint, 2 MB</p><a class="btn main" href="https://github.com/Aydinhodev/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_amd64.deb">{{icon download}}.deb</a></li>
+          <li><h3>Linux</h3><p>Other distributions, 79 MB</p><a class="btn main" href="https://github.com/Aydinhodev/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_amd64.AppImage">{{icon download}}AppImage</a></li>
+          <li class="soon"><h3>Mac</h3><p>In development</p></li>
+        </ul>
+        <div class="how">
+          <div>
+            <h3>On Windows</h3>
+            <ol>
+              <li>Open the installer. Windows may say it protected your PC, because the app has no paid signature yet. Click More info, then Run anyway.</li>
+              <li>Say yes to administrator rights. Blackdisk needs them to read the table. If you say no, it goes folder by folder and takes longer.</li>
+              <li>Click Scan. New versions show up as a button in the app.</li>
+            </ol>
+          </div>
+          <div>
+            <h3>On Linux</h3>
+            <ol>
+              <li>Open the .deb to install it. For the AppImage, allow it to run as a program in its properties, then open it.</li>
+              <li>Click Scan. There is no such table on Linux, so it goes folder by folder and a full drive can take a minute or more.</li>
+              <li>New versions are on this page. The Linux app doesn't tell you about them yet.</li>
+            </ol>
+          </div>
+        </div>
+        <p class="fine">Version {{version}}, tested on Windows 11 and Ubuntu 22.04</p>
+      </section>
+    </main>
+
+    <footer>
+      <span>Blackdisk by Aydinhodev, MIT license. The drive on this page is invented.</span>
+      <nav aria-label="More">
+        <a href="https://github.com/Aydinhodev/blackdisk">GitHub</a>
+        <a href="https://github.com/Aydinhodev/blackdisk/issues">Report a problem</a>
+      </nav>
+    </footer>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
