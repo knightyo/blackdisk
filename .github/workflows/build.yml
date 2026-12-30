@@ -40,6 +40,8 @@ jobs:
       - name: Get what Tauri needs
         if: runner.os == 'Linux'
         run: |
+          # A server that doesn't answer shouldn't hold everything up
+          echo 'Acquire::Retries "4"; Acquire::http::Timeout "15"; Acquire::https::Timeout "15";' | sudo tee /etc/apt/apt.conf.d/99quick
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev xvfb xdotool imagemagick dbus-x11 policykit-1 libfuse2 attr btrfs-progs
       - run: rustup update stable && rustup default stable
