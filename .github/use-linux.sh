@@ -24,11 +24,13 @@ look 44 172 3 5-tree
 kill -0 $app || fail "the app closed"
 kill $app; sleep 1
 
-pkaction --verbose --action-id app.blackdisk.desktop.read-drive || fail "the question isn't installed"
+# This tool reports an error even when it found it
+pkaction --verbose --action-id app.blackdisk.desktop.read-drive | grep -- --read-drive || fail "the question isn't installed"
 allow app.blackdisk.desktop.read-drive
 time pkexec --disable-internal-agent /usr/bin/blackdisk --read-drive / < <(sleep 20) > list.bin
 ls -l list.bin; [ "$(head -c 8 list.bin)" = BLKDISK1 ] || fail "the list from the other copy"
-pkexec --disable-internal-agent /usr/bin/blackdisk < /dev/null > /dev/null 2>&1 && fail "the whole app as administrator without a question"
+pkexec --disable-internal-agent /usr/bin/blackdisk < /dev/null > /dev/null 2>&1; code=$?
+[ $code = 5 ] || [ $code = 127 ] || fail "the whole app started as administrator ($code)"
 blackdisk & app=$!
 window; sleep 4
 look 995 316 6 6-fast-scan

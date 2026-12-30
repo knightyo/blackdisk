@@ -32,6 +32,11 @@ pub fn take_over() {
     if args.next().as_deref() == Some(FLAG) {
         exit(args.next().map_or(2, |root| serve(&root)));
     }
+    // Older systems don't look at what the permission is for, so it is checked here too:
+    // it is only for reading the list, never for the whole app
+    if std::env::var_os("PKEXEC_UID").is_some() {
+        exit(5);
+    }
 }
 
 fn serve(root: &str) -> i32 {
