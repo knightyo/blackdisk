@@ -18,9 +18,12 @@ blackdisk & app=$!
 window; sleep 5; import -window root shots/1-home.png
 look 995 316 25 2-normal-scan
 [ "$(scans 0)" = 1 ] || fail "the normal scan after a no"
-look 44 216 3 3-files
-look 44 260 3 4-types
-look 44 172 3 5-tree
+look 44 260 3 3-files
+look 44 304 3 4-types
+look 44 216 3 5-tree
+look 44 348 3 8-duplicates
+look 44 128 3 9-how-much
+look 730 427 45 10-free-up-space
 kill -0 $app || fail "the app closed"
 kill $app; sleep 1
 
