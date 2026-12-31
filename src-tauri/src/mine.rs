@@ -70,7 +70,9 @@ mod tests {
 
     #[test]
     fn programs_and_games_are_left_alone() {
-        let root = std::env::temp_dir().join(format!("blackdisk-mine-{}", std::process::id()));
+        // The usual temporary folder of a Mac is inside /var, where nothing may be deleted
+        let temp = if cfg!(target_os = "macos") { "/private/tmp".into() } else { std::env::temp_dir() };
+        let root = temp.join(format!("blackdisk-mine-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let mine = ["Videos/film.mkv", "Downloads/setup.exe", "Downloads/part.dll", "Downloads/big.iso", "tools/only.exe", "photos/2024/a.raw"];
         let not = ["steamapps/common/game/data.pak", "player/player.exe", "player/codec.dll", "player/sounds/a.wav", ".cache/x.bin", "code/node_modules/a/b.js", "build/CACHEDIR.TAG", "build/out/app.bin", "Special/data.bin", "AppData/x.bin"];
