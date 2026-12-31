@@ -19,6 +19,7 @@ import folderTree from "lucide-static/icons/folder-tree.svg?raw";
 import gamepad from "lucide-static/icons/gamepad-2.svg?raw";
 import hardDrive from "lucide-static/icons/hard-drive.svg?raw";
 import image from "lucide-static/icons/image.svg?raw";
+import listChecks from "lucide-static/icons/list-checks.svg?raw";
 import lock from "lucide-static/icons/lock.svg?raw";
 import pointer from "lucide-static/icons/mouse-pointer-click.svg?raw";
 import pause from "lucide-static/icons/circle-pause.svg?raw";
@@ -37,7 +38,7 @@ const inner = (svg) => svg.slice(svg.indexOf(">", svg.indexOf("<svg")) + 1, svg.
 
 export const icons = Object.fromEntries(
   Object.entries({
-    app: appWindow, bell, caret: chevron, check, code, compare, copy, disc: chartPie, download, drive: hardDrive, file, files: biggest, folder, image, lock, other: ellipsis,
+    app: appWindow, room: listChecks, bell, caret: chevron, check, code, compare, copy, disc: chartPie, download, drive: hardDrive, file, files: biggest, folder, image, lock, other: ellipsis,
     pad: gamepad, pause, play, plus, pointer, refresh, search, shield, text: fileText, trash, trend, tree: folderTree, types: shapes, up: arrowUp, video: film, x, zip,
   }).map(([name, svg]) => [name, inner(svg)]),
 );

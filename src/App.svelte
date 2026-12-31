@@ -10,6 +10,7 @@
   import Files from "./lib/Files.svelte";
   import Home from "./lib/Home.svelte";
   import Icon from "./lib/Icon.svelte";
+  import Room from "./lib/Room.svelte";
   import Tree from "./lib/Tree.svelte";
   import Types from "./lib/Types.svelte";
   import { folderOf, last, number, size } from "./lib/format.js";
@@ -20,6 +21,7 @@
   const win = getCurrentWindow();
   const NAV = [
     ["disc", "disc", "Rings"],
+    ["room", "room", "Free up space"],
     ["growth", "trend", "What grew"],
     ["tree", "tree", "Folder tree"],
     ["files", "files", "Biggest files"],
@@ -117,7 +119,7 @@
   </div>
 
   <main>
-    {#if store.view === "home"}<Home />{:else if store.view === "disc"}<Disc />{:else if store.view === "growth"}<Growth />{:else if store.view === "compare"}<Compare />{:else if store.view === "copies"}<Copies />{:else if store.view === "apps"}<Apps />{:else if store.view === "tree"}<Tree />{:else if store.view === "files"}<Files />{:else}<Types />{/if}
+    {#if store.view === "home"}<Home />{:else if store.view === "disc"}<Disc />{:else if store.view === "room"}<Room />{:else if store.view === "growth"}<Growth />{:else if store.view === "compare"}<Compare />{:else if store.view === "copies"}<Copies />{:else if store.view === "apps"}<Apps />{:else if store.view === "tree"}<Tree />{:else if store.view === "files"}<Files />{:else}<Types />{/if}
   </main>
 
   <footer>
@@ -184,7 +186,7 @@
 {:else if store.confirming === "uninstall"}
   <dialog class="glass float" {@attach modal} onclose={() => (store.confirming = null)}>
     <h2>Uninstall {store.leaving.name}?</h2>
-    <p>This starts its own uninstaller. Some ask a few questions first, others begin right away, and Blackdisk can't undo it.</p>
+    <p>This starts its own uninstaller. Some ask a few questions first, others begin right away, and Blackdisk can't undo it. Folders it leaves behind, also with settings or saves, go to the {BIN} by themselves.</p>
     <div class="answers">
       <button class="btn" onclick={() => (store.confirming = null)}>Keep</button>
       <button class="btn del" onclick={() => store.uninstall()}>Uninstall</button>

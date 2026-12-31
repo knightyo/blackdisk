@@ -78,6 +78,11 @@ pub fn content() -> (u64, u64) {
     sum
 }
 
+/// Bytes in the Trash. All drives count, because it can't be told apart cheaply.
+pub fn bytes_on(_path: &str) -> u64 {
+    content().1
+}
+
 /// Deletes what is in the Trash of all drives for good. Returns the bytes freed.
 pub fn empty() -> Answer<u64> {
     let (count, before) = content();

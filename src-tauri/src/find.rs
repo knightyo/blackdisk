@@ -1,7 +1,7 @@
 //! Old files, files that are there twice, and what changed between two scans.
 
 use crate::history::{self, History};
-use crate::{App, Item, RINGS, Reply, THIN, item, kind_in, mine, system};
+use crate::{App, bin, Item, RINGS, Reply, THIN, item, kind_in, mine, system};
 use scanner::{Changes, SEP, Search, Twin};
 use serde::Serialize;
 use std::cmp::Reverse;
@@ -49,11 +49,11 @@ fn touched(path: &str) -> Option<u64> {
     seconds(about.modified()).max(seconds(about.created()))
 }
 
-/// Large files of someone's own that didn't change for this many months.
-#[tauri::command(async)]
-pub fn old_files(app: State<App>, query: String, kind: Option<usize>, months: u32) -> Reply<Old> {
+/// Large files of someone's own that didn't change for this many months, largest first,
+/// with their dates. The time says which scan they are from.
+fn untouched(app: &App, query: &str, kind: Option<usize>, months: u32) -> Reply<(Vec<(u32, u64)>, u64)> {
     let (query, installed) = (query.trim().to_lowercase(), installed());
-    let (mut found, time) = app.read(|s| {
+    let (found, time) = app.read(|s| {
         let mut found = mine::files(&s.tree, BIG, &installed);
         found.retain(|f| {
             let name = s.tree.name(f.0);
@@ -65,15 +65,12 @@ pub fn old_files(app: State<App>, query: String, kind: Option<usize>, months: u3
     // The dates come from the disk, and the other screens don't have to wait for that
     let limit = history::now().saturating_sub(months as u64 * MONTH);
     let dates: Vec<u64> = found.iter().map(|f| touched(&f.1).unwrap_or(u64::MAX)).collect();
-    let mut dates = dates.into_iter();
-    let mut kept = Vec::new();
-    found.retain(|f| {
-        let date = dates.next().unwrap_or(u64::MAX);
-        if date <= limit {
-            kept.push((f.0, date));
-        }
-        date <= limit
-    });
+    Ok((found.iter().map(|f| f.0).zip(dates).filter(|f| f.1 <= limit).collect(), time))
+}
+
+#[tauri::command(async)]
+pub fn old_files(app: State<App>, query: String, kind: Option<usize>, months: u32) -> Reply<Old> {
+    let (mut kept, time) = untouched(&app, &query, kind, months)?;
     app.read(|s| {
         if s.time != time {
             kept.clear();
@@ -169,6 +166,39 @@ pub fn copies(app: State<App>) -> Reply<Option<Copies>> {
         groups.sort_by_key(|g| Reverse(spare(g)));
         let row = |c: &Twin| Dated { item: item(t, c.id), changed: c.changed };
         Some(Copies { count: groups.len(), spare: groups.iter().map(spare).sum(), groups: groups.iter().take(100).map(|g| g.iter().take(50).map(row).collect()).collect() })
+    })
+}
+
+/// What could go when someone needs space. Every file is in here once.
+#[derive(Serialize)]
+pub struct Suggestions {
+    /// Caches and build files
+    easy: Vec<Item>,
+    /// Copies of a file that stays
+    copies: Vec<Dated>,
+    old: Vec<Dated>,
+    /// Whether someone looked for copies, otherwise there are none in it
+    searched: bool,
+    /// Already in the Recycle Bin of this drive
+    bin: u64,
+}
+
+#[tauri::command(async)]
+pub fn suggestions(app: State<App>, months: u32) -> Reply<Suggestions> {
+    let (old, time) = untouched(&app, "", None, months)?;
+    let bin = bin::bytes_on(&app.read(|s| s.tree.path(0))?);
+    app.read(|s| {
+        let t = &s.tree;
+        let easy: Vec<Item> = t.rebuildable(0).into_iter().map(|id| item(t, id)).filter(|i| !i.locked).take(100).collect();
+        let folders: HashSet<u32> = easy.iter().map(|e| e.id).collect();
+        let apart = |id: u32| t.exists(id) && !t.trail(id).iter().any(|n| folders.contains(n));
+        let groups: Vec<Vec<&Twin>> = s.copies.iter().flatten().map(|g| g.iter().filter(|c| apart(c.id)).collect()).filter(|g: &Vec<_>| g.len() > 1).collect();
+        // Also not the one that stays: when it is old, it would be the last to go
+        let twins: HashSet<u32> = groups.iter().flatten().map(|c| c.id).collect();
+        let mut copies: Vec<&Twin> = groups.iter().flat_map(|g| &g[1..]).copied().collect();
+        copies.sort_by_key(|c| Reverse(t.size(c.id)));
+        let old = old.iter().filter(|o| s.time == time && !twins.contains(&o.0) && apart(o.0)).take(50).map(|&(id, changed)| Dated { item: item(t, id), changed }).collect();
+        Suggestions { easy, copies: copies.iter().take(200).map(|c| Dated { item: item(t, c.id), changed: c.changed }).collect(), old, searched: s.copies.is_some(), bin }
     })
 }
 

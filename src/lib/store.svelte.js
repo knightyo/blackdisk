@@ -40,6 +40,8 @@ class Store {
   comparing = $state.raw(null);
   /** The program that may be uninstalled */
   leaving = $state.raw(null);
+  /** Making room: how much is needed, how much of it is free already, and what is in the bin of this drive */
+  room = $state.raw({ goal: 0, got: 0, bin: 0 });
   /** Settings of Windows: `{ menu, warning }` */
   options = $state.raw(null);
   /** What the other screens showed, so they are there at once when you come back */
@@ -65,7 +67,10 @@ class Store {
     // Without internet there is just no update
     invoke("find_update").then((v) => (this.update = v), () => {});
     // It may have been emptied somewhere else
-    addEventListener("focus", () => this.busy || this.loadBin());
+    addEventListener("focus", () => {
+      if (!this.busy) this.loadBin();
+      if (this.until) this.checkUninstalls();
+    });
   }
 
   /** The app closes by itself once the installer takes over. */
@@ -117,6 +122,8 @@ class Store {
     this.say(`Emptying the ${BIN}…`, null, 0);
     try {
       const freed = await invoke("empty_bin");
+      const { room } = this;
+      this.room = { ...room, got: room.got + Math.min(freed, room.bin), bin: 0 };
       if (this.cur) await this.reload([]);
       this.say(`${size(freed)} freed`);
     } catch (error) {
@@ -162,6 +169,7 @@ class Store {
     this.query = "";
     this.months = 0;
     this.diff = null;
+    this.room = { goal: 0, got: 0, bin: 0 };
     this.copies = null;
     this.opened = [0];
     this.places.clear();
@@ -247,7 +255,7 @@ class Store {
       const done = await invoke("find_copies", { progress });
       const copies = await invoke("copies");
       if (source === this.source) this.copies = copies;
-      if (done && this.view !== "copies") this.say(copies?.count ? `${size(copies.spare)} in duplicates found` : "No duplicates found");
+      if (done && !["copies", "room"].includes(this.view)) this.say(copies?.count ? `${size(copies.spare)} in duplicates found` : "No duplicates found");
     } catch (error) {
       if (source === this.source) this.say(String(error));
     }
@@ -260,14 +268,50 @@ class Store {
   }
 
   async uninstall() {
-    const { key, id, name } = this.leaving;
+    const { key, name } = this.leaving;
     this.confirming = null;
     try {
-      await invoke("uninstall", { key, id });
+      await invoke("uninstall", { key });
       this.say(`The uninstaller of ${name} is starting`);
+      this.until = Date.now() + 30 * 60_000;
+      this.checkUninstalls();
     } catch (error) {
       this.say(String(error));
     }
+  }
+
+  /** Waits for uninstallers to finish, and moves what they leave behind to the bin. */
+  async checkUninstalls() {
+    clearTimeout(this.waiter);
+    let waiting = 1;
+    if (this.cur && !this.busy && !this.scanning) {
+      this.busy = true;
+      try {
+        const step = await invoke("uninstalls");
+        waiting = step.waiting;
+        if (step.done.length) await this.cleanUp(step);
+      } catch (error) {
+        this.say(String(error));
+      }
+      this.busy = false;
+    }
+    if (!waiting) this.until = 0;
+    // After half an hour only when someone comes back to this window
+    else if (Date.now() < this.until) this.waiter = setTimeout(() => this.checkUninstalls(), 3000);
+  }
+
+  async cleanUp({ done, gone, freed, left }) {
+    const name = done.join(" and ");
+    const result = left.length ? await invoke("recycle", { ids: left.map((l) => l.id) }) : { freed: 0, done: [], failed: [] };
+    const away = [...gone.map((path) => ({ path })), ...left.filter((l) => result.done.includes(l.id))];
+    this.basket = this.basket.filter((b) => !away.some((a) => inside(b.path, a.path)));
+    this.room = { ...this.room, got: this.room.got + freed };
+    await this.reload(away);
+    this.loadBin();
+    const [stuck] = result.failed;
+    const trouble = stuck ? `. ${stuck[0]} ${stuck[1]}` : "";
+    if (result.done.length) this.say(`${name} is gone. ${size(result.freed)} it left behind moved to the ${BIN}${trouble}`, { label: "Undo", run: () => this.undo() }, 15000);
+    else this.say(`${name} is gone${freed ? `, ${size(freed)} freed` : ""}${trouble}`);
   }
 
   binned(path) {

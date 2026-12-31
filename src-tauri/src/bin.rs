@@ -125,9 +125,19 @@ pub fn is_closed() -> bool {
 
 /// How many things are in the Recycle Bins of all drives, and their size.
 pub fn content() -> (u64, u64) {
+    ask(PCWSTR::null())
+}
+
+/// Bytes in the Recycle Bin of the drive a path is on.
+pub fn bytes_on(path: &str) -> u64 {
+    let path = windows_core::HSTRING::from(path);
+    ask(PCWSTR(path.as_ptr())).1
+}
+
+fn ask(place: PCWSTR) -> (u64, u64) {
     let mut info = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
-    // SAFETY: the struct carries its own size and outlives the call.
-    match unsafe { SHQueryRecycleBinW(PCWSTR::null(), &mut info) } {
+    // SAFETY: the struct carries its own size, and it and the text outlive the call.
+    match unsafe { SHQueryRecycleBinW(place, &mut info) } {
         Ok(()) => (info.i64NumItems.max(0) as u64, info.i64Size.max(0) as u64),
         Err(_) => (0, 0),
     }

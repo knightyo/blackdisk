@@ -7,6 +7,7 @@ use scanner::Tree;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 /// Where Windows keeps the list, with a letter for each place.
 const PLACES: [(&str, Root, &str); 3] = [
@@ -123,6 +124,124 @@ fn find(tree: &Tree, path: &str) -> Option<u32> {
     rest.split('\\').filter(|p| !p.is_empty()).try_fold(0, |at, part| tree.children(at).find(|&c| tree.name(c).to_lowercase() == part))
 }
 
+/// A program whose uninstaller was started.
+pub struct Leaving {
+    key: String,
+    pub name: String,
+    by: String,
+    folder: Option<String>,
+    /// Since when it is off the list. The uninstaller may still be clearing up then.
+    off: Option<Instant>,
+}
+
+/// How long a program is off the list before what is left counts as left behind.
+const SETTLED: Duration = Duration::from_secs(4);
+
+/// Remembers a program before its uninstaller starts, because afterwards nothing says
+/// where it was.
+pub fn leaving(key: &str) -> Option<Leaving> {
+    let e = entries().into_iter().find(|e| e.key == key)?;
+    Some(Leaving { key: e.key, name: e.name, by: e.by, folder: e.folder, off: None })
+}
+
+impl Leaving {
+    pub fn is(&self, key: &str) -> bool {
+        self.key == key
+    }
+
+    /// Whether its uninstaller is done.
+    pub fn is_gone(&mut self) -> bool {
+        let there = self.key.split_at_checked(1).is_some_and(|(letter, name)| PLACES.iter().any(|p| p.0 == letter && text(p.1, &format!(r"{}\{name}", p.2), "DisplayName").is_some()));
+        if there {
+            self.off = None;
+            return false;
+        }
+        self.off.get_or_insert_with(Instant::now).elapsed() >= SETTLED
+    }
+
+    /// Its folder in the scan.
+    pub fn folder(&self, tree: &Tree) -> Option<u32> {
+        find(tree, self.folder.as_ref()?)
+    }
+
+    /// What it left behind.
+    pub fn left(&self, tree: &Tree) -> Vec<u32> {
+        let places = ["ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA"].iter().filter_map(|v| std::env::var(v).ok());
+        let more = [("LOCALAPPDATA", r"\Programs"), ("USERPROFILE", r"\AppData\LocalLow")].iter().filter_map(|(v, rest)| Some(std::env::var(v).ok()? + rest));
+        let places: Vec<String> = places.chain(more).collect();
+        leftovers(tree, self, &places, &entries())
+    }
+}
+
+/// These say nothing about which program a folder belongs to.
+const VAGUE: &[&str] = &[
+    "app", "application", "apps", "bin", "cache", "client", "common", "data", "default", "desktop", "driver", "drivers", "game", "games", "google", "install", "installer", "java", "launcher", "local", "microsoft", "package",
+    "packages", "program", "programs", "service", "setup", "shared", "software", "system", "temp", "tools", "update", "updater", "user", "users", "win32", "win64", "windows", "x64", "x86",
+];
+
+/// A name without versions, spaces and signs: `7-Zip 24.08 (x64)` becomes `7zip`.
+fn plain(name: &str) -> String {
+    let mut depth = 0;
+    let outside: String = name
+        .chars()
+        .filter(|c| {
+            depth += (*c == '(') as i32;
+            let keep = depth == 0;
+            depth -= (*c == ')' && depth > 0) as i32;
+            keep
+        })
+        .collect();
+    let is_version = |w: &str| {
+        let w = w.trim_start_matches(['v', 'V']);
+        (w.contains('.') && w.starts_with(|c: char| c.is_ascii_digit()) && w.chars().all(|c| c.is_ascii_digit() || c == '.')) || ["version", "x64", "x86", "64-bit", "32-bit"].iter().any(|v| v.eq_ignore_ascii_case(w))
+    };
+    outside.split_whitespace().filter(|w| !is_version(w)).flat_map(str::chars).filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// `Epic Games, Inc.` becomes `epicgames`.
+fn maker(name: &str) -> String {
+    let words = name.split([' ', ',', '.']).filter(|w| !["inc", "llc", "ltd", "gmbh", "corp", "corporation", "co", "limited", "bv", "ab", "sa"].contains(&&*w.to_lowercase()));
+    plain(&words.collect::<Vec<_>>().join(" "))
+}
+
+/// Folders with exactly the name of a program that is gone, in the places where programs
+/// keep their things, and its own folder when that is still there. Never one that another
+/// program has something to do with.
+fn leftovers(tree: &Tree, who: &Leaving, places: &[String], others: &[Entry]) -> Vec<u32> {
+    let clear = |n: &String| n.chars().count() > 2 && !VAGUE.contains(&n.as_str());
+    let by = maker(&who.by);
+    let mut names: Vec<String> = [Some(plain(&who.name)), who.folder.as_ref().and_then(|f| f.rsplit('\\').next()).map(plain)].into_iter().flatten().filter(clear).collect();
+    names.retain(|n| !others.iter().any(|o| plain(&o.name) == *n));
+    // Next to other things of the same maker `Mozilla Firefox` is just called `Firefox`
+    let short: Vec<String> = names.iter().filter_map(|n| n.strip_prefix(&by)).map(String::from).filter(|n| !by.is_empty() && clear(n)).collect();
+    let folders = |id: u32| tree.children(id).filter(|&c| tree.is_dir(c));
+    let mut found: Vec<u32> = who.folder(tree).into_iter().collect();
+    for place in places.iter().filter_map(|p| find(tree, p)) {
+        for c in folders(place) {
+            let name = plain(tree.name(c));
+            if names.contains(&name) {
+                found.push(c);
+            } else if !by.is_empty() && name == by {
+                found.extend(folders(c).filter(|&c| [&names, &short].iter().any(|n| n.contains(&plain(tree.name(c))))));
+            }
+        }
+    }
+    let within = |a: &str, b: &str| a == b || a.strip_prefix(b).is_some_and(|r| r.starts_with('\\'));
+    let taken: Vec<String> = others.iter().filter_map(|o| o.folder.as_ref()).map(|f| f.to_lowercase()).collect();
+    let mut kept: Vec<(String, u32)> = Vec::new();
+    found.sort_by_key(|&id| tree.path(id).len());
+    for id in found {
+        let path = tree.path(id);
+        let lower = path.to_lowercase();
+        let free = !is_protected(&path) && !taken.iter().any(|t| within(t, &lower) || within(&lower, t)) && !kept.iter().any(|k| within(&lower, &k.0));
+        // A link would lead somewhere else
+        if free && std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir()) {
+            kept.push((lower, id));
+        }
+    }
+    kept.into_iter().map(|k| k.1).collect()
+}
+
 /// Splits the line that starts an uninstaller into the program and what comes after it.
 /// Many are written without quotes, also when there are spaces in the path.
 fn split(line: &str, exists: impl Fn(&str) -> bool) -> Option<(String, String)> {
@@ -184,6 +303,45 @@ mod tests {
         assert_eq!(s("rundll32 something"), None);
         assert_eq!(s(r#""broken"#), None);
         assert_eq!(s(""), None);
+    }
+
+    #[test]
+    fn names_are_compared_without_versions() {
+        for (name, is) in [("7-Zip 24.08 (x64)", "7zip"), ("Mozilla Firefox (x64 en-US)", "mozillafirefox"), ("Left 4 Dead 2", "left4dead2"), ("Rocket League®", "rocketleague"), ("OBS Studio v30.1.2", "obsstudio"), ("NBA 2K27", "nba2k27")] {
+            assert_eq!(plain(name), is);
+        }
+        assert_eq!(maker("Epic Games, Inc."), "epicgames");
+    }
+
+    #[test]
+    fn only_what_a_program_left_is_found() {
+        let root = std::env::temp_dir().join(format!("blackdisk-left-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let base = root.to_str().unwrap().to_string();
+        for f in [r"Roaming\Fire Fox\a", r"Roaming\Mozilla\FireFox\b", r"Roaming\Mozilla\Mail\c", r"Local\mozillafirefox\d", r"Local\FirefoxOther\e", r"Local\Firefox\f", r"Programs\Mozilla Firefox\g", r"Programs\Mozilla Firefox\sub\Mozilla Firefox\h", r"Local\Temp\i", r"Data\Player\j"] {
+            let path = root.join(f);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, vec![1; 9000]).unwrap();
+        }
+        let tree = scanner::scan(&base, &Default::default()).unwrap();
+        let places = ["Roaming", "Local", "Data", "Programs"].map(|p| format!(r"{base}\{p}"));
+        let who = |name: &str, by: &str, folder: Option<&str>| Leaving { key: "c".into(), name: name.into(), by: by.into(), folder: folder.map(|f| format!(r"{base}\{f}")), off: None };
+        let other = |name: &str, folder: &str| Entry { key: String::new(), name: name.into(), by: String::new(), told: None, folder: Some(format!(r"{base}\{folder}")) };
+        let left = |who: &Leaving, others: &[Entry]| {
+            let mut all: Vec<String> = leftovers(&tree, who, &places, others).into_iter().map(|id| tree.path(id)[base.len() + 1..].to_string()).collect();
+            all.sort();
+            all
+        };
+        let fox = who("Mozilla Firefox 128.0 (x64)", "Mozilla", Some(r"Programs\Mozilla Firefox"));
+        let all = [r"Local\mozillafirefox", r"Programs\Mozilla Firefox", r"Roaming\Mozilla\FireFox"];
+        assert_eq!(left(&fox, &[]), all);
+        assert_eq!(left(&fox, &[other("Mail", r"Roaming\Mozilla\Mail")]), all);
+        // Another program is inside, or has the same name
+        assert_eq!(left(&fox, &[other("Plugin", r"Programs\Mozilla Firefox\sub")]), all.iter().copied().filter(|a| !a.starts_with("Programs")).collect::<Vec<_>>());
+        assert_eq!(left(&fox, &[other("Mozilla Firefox 115.0 (x86)", "elsewhere")]), [r"Programs\Mozilla Firefox"]);
+        assert_eq!(left(&who("Temp", "", None), &[]), [""; 0]);
+        assert_eq!(left(&who("Media", "Player", None), &[]), [""; 0], "the folder of the maker stays");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

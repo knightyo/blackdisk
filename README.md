@@ -44,9 +44,10 @@ Blackdisk remembers how big everything was at the last scans. When 40 GB is sudd
 
 ### Finds what you can miss
 
+- **As much space as you need.** Say how much, like 50 GB. Blackdisk marks caches and build files first, then duplicates, and stops when it's enough. Old files and large programs are in the same list, and those you pick yourself. Nothing goes before you have seen the list.
 - **Duplicates.** Files you have twice, compared byte for byte. You choose which one stays. Programs and games are left alone, because they need their copies.
 - **Old and big files.** Your own files of 10 MB and up that nobody touched for half a year, a year or longer. It's a choice in the list of biggest files.
-- **Games and apps** (Windows). Everything that's installed, with the biggest on top, and a button that starts the program's own uninstaller.
+- **Games and apps** (Windows). Everything that's installed, with the biggest on top, and a button that starts the program's own uninstaller. Folders with the program's name that it leaves behind go to the Recycle Bin by themselves, also when there are settings or saved games in them. **Undo** brings those back.
 - **Two scans on the rings.** Pick two dates: what grew turns orange, what shrank or disappeared turns blue.
 - **Open from Explorer** (Windows). Right-click a folder or drive. On Windows 11 it's under *Show more options*, and you can turn it off on the start screen.
 - **A warning when a drive is almost full** (Windows). Off until you turn it on. A second, tiny copy without a window then looks every ten minutes and uses about 1 MB of memory.
@@ -210,8 +211,8 @@ and upload the two files from `release/` to a GitHub release named `v` plus the 
 | `scanner/src/snapshot.rs` | Remembers sizes, finds what grew and compares two scans |
 | `scanner/src/twins.rs` | Finds files with the same content |
 | `src-tauri/src/main.rs` | Commands the screens call |
-| `src-tauri/src/find.rs`, `mine.rs` | Old files, duplicates, and which files are your own |
-| `src-tauri/src/apps.rs` | Installed programs and their uninstallers |
+| `src-tauri/src/find.rs`, `mine.rs` | Old files, duplicates, suggestions for making room, and which files are your own |
+| `src-tauri/src/apps.rs` | Installed programs, their uninstallers and what those leave behind |
 | `src-tauri/src/menu.rs`, `watch.rs` | The right-click option and the warning for a full drive |
 | `src-tauri/src/helper.rs` | Asks for the password on Linux and gets the list of files |
 | `src-tauri/src/bin.rs`, `trash.rs` | Recycle Bin and Trash, undo and emptying |

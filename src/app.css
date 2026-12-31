@@ -383,6 +383,10 @@ option {
 .binned {
   opacity: 0.4;
 }
+/* A long name never squeezes the icon */
+.tr .ico {
+  flex: none;
+}
 /* The second line of a row */
 .path {
   display: block;

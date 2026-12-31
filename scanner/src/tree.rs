@@ -27,6 +27,12 @@ pub struct Removed {
     files: u32,
 }
 
+impl Removed {
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+}
+
 pub struct Tree {
     root: String,
     pub(crate) nodes: Vec<Node>,

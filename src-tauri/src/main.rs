@@ -24,6 +24,7 @@ use history::History;
 use protect::is_protected;
 use scanner::{Progress, SEP, Search, Snapshot, Tree, Twin};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -49,8 +50,14 @@ struct Session {
     time: u64,
     /// Files with the same content, once someone looked for them
     copies: Option<Vec<Vec<Twin>>>,
-    /// Folders of programs whose uninstaller was started
-    leaving: Vec<u32>,
+    /// Sizes that are known better than from the scan
+    measured: HashMap<u32, u64>,
+}
+
+impl Session {
+    fn size(&self, id: u32) -> u64 {
+        self.measured.get(&id).copied().unwrap_or_else(|| self.tree.size(id))
+    }
 }
 
 #[derive(Default)]
@@ -58,6 +65,9 @@ struct App {
     session: Mutex<Option<Session>>,
     progress: Mutex<Arc<Progress>>,
     search: Mutex<Arc<Search>>,
+    /// Programs whose uninstaller was started, also from before the last scan
+    #[cfg(windows)]
+    leaving: Mutex<Vec<apps::Leaving>>,
     /// A newer version that was found
     update: Mutex<Option<Update>>,
 }
@@ -294,7 +304,7 @@ async fn scan(_window: tauri::Window, app: State<'_, App>, root: String, progres
     if let Some(history) = history.clone() {
         std::thread::spawn(move || history.save(time, &snapshot));
     }
-    *app.session() = Some(Session { tree, capacity, undo: Vec::new(), history, time, copies: None, leaving: Vec::new() });
+    *app.session() = Some(Session { tree, capacity, undo: Vec::new(), history, time, copies: None, measured: HashMap::new() });
     #[cfg(windows)]
     system::check_memory(&_window, false);
     Ok(true)
@@ -403,10 +413,10 @@ fn recycle(app: State<App>, ids: Vec<u32>) -> Reply<Outcome> {
         }
         let path = s.tree.path(id);
         let room = room.get_or_insert_with(|| bin::capacity(&path).unwrap_or(u64::MAX));
-        match refusal(id, &path, s.tree.size(id), *room) {
+        match refusal(id, &path, s.size(id), *room) {
             Some(why) => out.failed.push((s.tree.name(id).into(), why.into())),
             None => {
-                *room -= s.tree.size(id);
+                *room -= s.size(id);
                 go.push((id, path));
             }
         }
@@ -421,7 +431,7 @@ fn recycle(app: State<App>, ids: Vec<u32>) -> Reply<Outcome> {
     for ((id, path), result) in go.into_iter().zip(results) {
         match result {
             Ok(landed) => {
-                out.freed += s.tree.size(id);
+                out.freed += s.size(id);
                 out.done.push(id);
                 undo.push(Undo { removed: s.tree.remove(id), path, landed });
             }
@@ -487,37 +497,65 @@ fn forget_emptied(tree: &mut Tree, bins: Vec<u32>) {
     }
 }
 
-/// The programs on this PC, and whether one that was scanned is gone now.
 #[cfg(windows)]
 #[tauri::command(async)]
-fn installed(app: State<App>) -> (Vec<apps::Installed>, bool) {
+fn installed(app: State<App>) -> Vec<apps::Installed> {
+    apps::list(app.session().as_ref().map(|s| &s.tree))
+}
+
+#[cfg(windows)]
+#[derive(Serialize)]
+struct Uninstalls {
+    /// Programs that are gone since the last look, their folders and how much that freed
+    done: Vec<String>,
+    gone: Vec<String>,
+    freed: u64,
+    /// Uninstallers that aren't finished
+    waiting: usize,
+    /// What the programs that are gone left behind
+    left: Vec<Item>,
+}
+
+/// Looks whether uninstallers are done, and what they left behind.
+#[cfg(windows)]
+#[tauri::command(async)]
+fn uninstalls(app: State<App>) -> Reply<Uninstalls> {
     let mut guard = app.session();
-    let Some(s) = guard.as_mut() else { return (apps::list(None), false) };
-    let mut gone = false;
-    for id in std::mem::take(&mut s.leaving) {
-        if !s.tree.exists(id) {
-            continue;
+    let s = guard.as_mut().ok_or("Nothing has been scanned yet.")?;
+    let mut leaving = app.leaving.lock().unwrap_or_else(|e| e.into_inner());
+    let done: Vec<_> = leaving.extract_if(.., |p| p.is_gone()).collect();
+    let mut out = Uninstalls { done: Vec::new(), gone: Vec::new(), freed: 0, waiting: leaving.len(), left: Vec::new() };
+    for program in done {
+        let left = program.left(&s.tree);
+        // It may have grown or shrunk since the scan
+        for &id in &left {
+            let now = scanner::scan(&s.tree.path(id), &Progress::default()).map_or(0, |t| t.size(0));
+            s.measured.insert(id, now);
         }
-        if std::fs::symlink_metadata(s.tree.path(id)).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
-            s.tree.remove(id);
-            gone = true;
-        } else {
-            s.leaving.push(id);
+        if let Some(id) = program.folder(&s.tree) {
+            let path = s.tree.path(id);
+            if std::fs::symlink_metadata(&path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+                out.freed += s.tree.remove(id).size();
+                out.gone.push(path);
+            } else if left.contains(&id) {
+                out.freed += s.tree.size(id).saturating_sub(s.size(id));
+            }
         }
+        out.left.extend(left.into_iter().map(|id| Item { size: s.size(id), ..item(&s.tree, id) }));
+        out.done.push(program.name);
     }
-    (apps::list(Some(&s.tree)), gone)
+    Ok(out)
 }
 
 /// Starts the uninstaller of a program.
 #[cfg(windows)]
 #[tauri::command(async)]
-fn uninstall(app: State<App>, key: String, id: Option<u32>) -> Reply<()> {
+fn uninstall(app: State<App>, key: String) -> Reply<()> {
+    let program = apps::leaving(&key);
     apps::uninstall(&key)?;
-    if let Some(s) = app.session().as_mut()
-        && let Some(id) = id.filter(|&id| s.tree.contains(id) && !s.leaving.contains(&id))
-    {
-        s.leaving.push(id);
-    }
+    let mut leaving = app.leaving.lock().unwrap_or_else(|e| e.into_inner());
+    leaving.retain(|l| !l.is(&key));
+    leaving.extend(program);
     Ok(())
 }
 
@@ -635,12 +673,15 @@ fn main() {
             find::find_copies,
             find::cancel_copies,
             find::copies,
+            find::suggestions,
             find::compare_times,
             find::compare,
             #[cfg(windows)]
             installed,
             #[cfg(windows)]
             uninstall,
+            #[cfg(windows)]
+            uninstalls,
             #[cfg(windows)]
             options,
             #[cfg(windows)]

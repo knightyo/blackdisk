@@ -11,11 +11,9 @@
 
   async function load() {
     const mine = ++ticket;
-    const [list, gone] = await invoke("installed");
+    const list = await invoke("installed");
     if (mine !== ticket) return;
     rows = store.lists.apps = list;
-    // An uninstaller has finished: its folder is gone from the drive too
-    if (gone && !store.busy) store.reload([]);
   }
   $effect(() => {
     store.version;
