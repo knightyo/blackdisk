@@ -30,7 +30,9 @@ func all(_ root: AXUIElement) -> [AXUIElement] {
 func names(_ e: AXUIElement) -> [String] { ["AXTitle", "AXDescription", "AXValue"].map { text(e, $0) }.filter { !$0.isEmpty } }
 
 func find(_ role: String, _ name: String, exact: Bool = false, in app: AXUIElement = blackdisk) -> AXUIElement? {
-    all(app).first { e in text(e, "AXRole") == role && names(e).contains { exact ? $0 == name : $0.hasPrefix(name) } }
+    // A button that can be on or off is a checkbox to a Mac
+    let roles = role == "AXButton" ? [role, "AXCheckBox"] : [role]
+    return all(app).first { e in roles.contains(text(e, "AXRole")) && names(e).contains { exact ? $0 == name : $0.hasPrefix(name) } }
 }
 func wait<T>(_ seconds: Double, _ look: () -> T?) -> T? {
     let end = Date().addingTimeInterval(seconds)
