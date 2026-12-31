@@ -52,6 +52,10 @@ Blackdisk remembers how big everything was at the last scans. When 40 GB is sudd
 - **Open from Explorer** (Windows). Right-click a folder or drive. On Windows 11 it's under *Show more options*, and you can turn it off on the start screen.
 - **A warning when a drive is almost full** (Windows). Off until you turn it on. A second, tiny copy without a window then looks every ten minutes and uses about 1 MB of memory.
 
+<img src="docs/room.webp" alt="Free up space: caches and duplicates are marked to get 50 GB" width="100%">
+
+<img src="docs/compare.webp" alt="Two scans on the rings: what grew is orange, what got smaller is blue" width="100%">
+
 ### Cleans up without regrets
 
 Drag things into the bar at the bottom, look at the list once more and delete them. They go to the Recycle Bin (the Trash on Linux and Mac), and one
@@ -104,7 +108,7 @@ On Windows:
 | --- | --- |
 | Scanning a whole drive as administrator | about **0.6 seconds** |
 | The same drive without administrator rights | 25 to 50 seconds |
-| Memory of Blackdisk itself, with a whole drive open | about **50 MB** |
+| Memory of Blackdisk itself, with a whole drive open | about **60 MB** |
 | Download | 1.8 MB |
 
 Measured on one PC with Windows 11, a Ryzen 9 3900X and a 1 TB NVMe drive with about a million files and folders. On a hard disk or an older PC it takes longer.

@@ -69,14 +69,16 @@
         <div class="top">
           <h2>Or read it as a list</h2>
           <div class="tabs glass" role="tablist" aria-label="Screens">
-            <button type="button" role="tab" id="t-files" aria-controls="screen" aria-selected="true" data-note="The largest files on the whole drive in one list. Search by name or type, like mp4.">Biggest files</button>
+            <button type="button" role="tab" id="t-room" aria-controls="screen" aria-selected="true" data-note="Say how much space you need. Blackdisk marks what can go, and you check the list.">Free up space</button>
+            <button type="button" role="tab" id="t-files" aria-controls="screen" aria-selected="false" tabindex="-1" data-note="The largest files on the whole drive in one list. Search by name or type, like mp4.">Biggest files</button>
             <button type="button" role="tab" id="t-tree" aria-controls="screen" aria-selected="false" tabindex="-1" data-note="Every folder with its size and its share, for looking step by step.">Folder tree</button>
             <button type="button" role="tab" id="t-types" aria-controls="screen" aria-selected="false" tabindex="-1" data-note="Games, videos or photos? Click a type to see its files.">File types</button>
             <button type="button" role="tab" id="t-grew" aria-controls="screen" aria-selected="false" tabindex="-1" data-note="What got bigger since an earlier scan, with the biggest change on top.">What grew</button>
           </div>
         </div>
-        <div class="screen" id="screen" role="tabpanel" aria-labelledby="t-files">
-          <img data-for="t-files" class="on" src="../docs/files.webp" width="2048" height="1312" alt="Blackdisk with a list of the biggest files" />
+        <div class="screen" id="screen" role="tabpanel" aria-labelledby="t-room">
+          <img data-for="t-room" class="on" src="../docs/room.webp" width="2048" height="1312" alt="Blackdisk with caches and duplicates marked to free up 50 GB" />
+          <img data-for="t-files" src="../docs/files.webp" width="2048" height="1312" alt="Blackdisk with a list of the biggest files" loading="lazy" />
           <img data-for="t-tree" src="../docs/tree.webp" width="2048" height="1312" alt="Blackdisk with the folder tree" loading="lazy" />
           <img data-for="t-types" src="../docs/types.webp" width="2048" height="1312" alt="Blackdisk with the space per type of file" loading="lazy" />
           <img data-for="t-grew" src="../docs/grew.webp" width="2048" height="1312" alt="Blackdisk with a list of what got bigger" loading="lazy" />
@@ -112,7 +114,7 @@
           <dl>
             <div><dt>Parts of the table read at the same time</dt><dd>Up to 16</dd></div>
             <div><dt>Kept in memory for each file, next to its name</dt><dd>16 bytes</dd></div>
-            <div><dt>Memory Blackdisk itself uses on Windows, with about a million files and folders open</dt><dd>About 50 MB</dd></div>
+            <div><dt>Memory Blackdisk itself uses on Windows, with about a million files and folders open</dt><dd>About 60 MB</dd></div>
             <div><dt>The whole download for Windows</dt><dd>1.8 MB</dd></div>
           </dl>
         </div>
@@ -132,8 +134,8 @@
         <h2>Find out where your space went</h2>
         <ul class="files">
           <li><h3>Windows</h3><p>Windows 11, 1.8 MB</p><a class="btn main" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_x64-setup.exe">{{icon download}}Installer</a></li>
-          <li><h3>Linux</h3><p>Ubuntu, Debian and Mint, 2 MB</p><a class="btn main" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_0.1.3_amd64.deb">{{icon download}}.deb</a></li>
-          <li><h3>Linux</h3><p>Other distributions, 79 MB</p><a class="btn main" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_0.1.3_amd64.AppImage">{{icon download}}AppImage</a></li>
+          <li><h3>Linux</h3><p>Ubuntu, Debian and Mint, 2 MB</p><a class="btn main" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_amd64.deb">{{icon download}}.deb</a></li>
+          <li><h3>Linux</h3><p>Other distributions, 79 MB</p><a class="btn main" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_amd64.AppImage">{{icon download}}AppImage</a></li>
           <li><h3>Mac</h3><p>First version, macOS 13 or newer, 5.3 MB</p><a class="btn main" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_universal.dmg">{{icon download}}.dmg</a></li>
         </ul>
         <div class="how">
@@ -162,7 +164,7 @@
             </ol>
           </div>
         </div>
-        <p class="fine">Version {{version}} for Windows, tested on Windows 11. Version 0.1.3 for Linux, tested on Ubuntu 22.04. Version {{version}} for Mac, tested on macOS 26 with an Apple chip, not yet with an Intel one</p>
+        <p class="fine">Version {{version}}, tested on Windows 11, Ubuntu 22.04 and macOS 26 with an Apple chip, not yet on a Mac with an Intel one</p>
       </section>
     </main>
 
