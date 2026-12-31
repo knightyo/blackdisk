@@ -107,6 +107,11 @@ pub fn is_drive(root: &str) -> bool {
     drives().iter().any(|d| d.root == root)
 }
 
+/// How many files to read at the same time. A Mac always has an SSD.
+pub fn readers(_: &str) -> usize {
+    if cfg!(target_os = "macos") { 4 } else { 2 }
+}
+
 /// Drives have a name in their path here, which is enough to tell them apart.
 pub fn serial(_: &str) -> u32 {
     0

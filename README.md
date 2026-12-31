@@ -42,6 +42,15 @@ Blackdisk remembers how big everything was at the last scans. When 40 GB is sudd
   </tr>
 </table>
 
+### Finds what you can miss
+
+- **Duplicates.** Files you have twice, compared byte for byte. You choose which one stays. Programs and games are left alone, because they need their copies.
+- **Old and big files.** Your own files of 10 MB and up that nobody touched for half a year, a year or longer. It's a choice in the list of biggest files.
+- **Games and apps** (Windows). Everything that's installed, with the biggest on top, and a button that starts the program's own uninstaller.
+- **Two scans on the rings.** Pick two dates: what grew turns orange, what shrank or disappeared turns blue.
+- **Open from Explorer** (Windows). Right-click a folder or drive. On Windows 11 it's under *Show more options*, and you can turn it off on the start screen.
+- **A warning when a drive is almost full** (Windows). Off until you turn it on. A second, tiny copy without a window then looks every ten minutes and uses about 1 MB of memory.
+
 ### Cleans up without regrets
 
 Drag things into the bar at the bottom, look at the list once more and delete them. They go to the Recycle Bin (the Trash on Linux and Mac), and one
@@ -95,7 +104,7 @@ On Windows:
 | Scanning a whole drive as administrator | about **0.6 seconds** |
 | The same drive without administrator rights | 25 to 50 seconds |
 | Memory of Blackdisk itself, with a whole drive open | about **50 MB** |
-| Download | 1.7 MB |
+| Download | 1.8 MB |
 
 Measured on one PC with Windows 11, a Ryzen 9 3900X and a 1 TB NVMe drive with about a million files and folders. On a hard disk or an older PC it takes longer.
 
@@ -112,7 +121,7 @@ Measured on a rented server from GitHub with Ubuntu 22.04 and about a million fi
 
 - **Nothing is deleted for good behind your back.** Things go to the Recycle Bin first. Only the button *Empty Recycle Bin* (*Empty Trash* on Linux and Mac) removes them for good, and it asks before it does.
 - **Your system is off limits.** System folders and files have a lock and can't be deleted from the app.
-- **Your files stay your business.** Blackdisk reads names and sizes, not what is inside your files, and sends nothing about them anywhere. The only thing it goes online for is asking GitHub whether there is a new version.
+- **Your files stay your business.** A scan reads names and sizes. Only when you look for duplicates does Blackdisk read what is inside files, to compare them. It sends nothing about them anywhere. The only thing it goes online for is asking GitHub whether there is a new version.
 - **Updates are signed.** An update that was tampered with is refused.
 
 ## For developers
@@ -143,7 +152,7 @@ cargo run --release --manifest-path scanner/Cargo.toml --example compare -- C:\ 
 <br>
 
 Every scan saves the size of each file and folder of 1 MB or more in `%LOCALAPPDATA%\app.blackdisk.desktop\history` (`~/.local/share/app.blackdisk.desktop/history` on Linux, `~/Library/Application Support/app.blackdisk.desktop/history` on a Mac), about
-half a megabyte for a million entries. There are no names in it, only a code for each path. The last two scans are kept, the first of
+two megabytes for a million files and folders. The names are in it too, because the rings need them, so what you deleted can still be listed there until that scan is thrown away. Nothing in it leaves your computer. The last two scans are kept, the first of
 each day for a week and the first of each week for five weeks. Scans with and without administrator rights are compared separately, because they don't see the same files.
 
 </details>
@@ -198,8 +207,12 @@ and upload the two files from `release/` to a GitHub release named `v` plus the 
 | `scanner/src/mft.rs`, `ext4.rs` | The fast scan on Windows and Linux |
 | `scanner/src/lib.rs` | The scan folder by folder |
 | `scanner/src/list_unix.rs` | Reads folders on Linux and Mac, and stays on one drive |
-| `scanner/src/snapshot.rs` | Remembers sizes and finds what grew |
+| `scanner/src/snapshot.rs` | Remembers sizes, finds what grew and compares two scans |
+| `scanner/src/twins.rs` | Finds files with the same content |
 | `src-tauri/src/main.rs` | Commands the screens call |
+| `src-tauri/src/find.rs`, `mine.rs` | Old files, duplicates, and which files are your own |
+| `src-tauri/src/apps.rs` | Installed programs and their uninstallers |
+| `src-tauri/src/menu.rs`, `watch.rs` | The right-click option and the warning for a full drive |
 | `src-tauri/src/helper.rs` | Asks for the password on Linux and gets the list of files |
 | `src-tauri/src/bin.rs`, `trash.rs` | Recycle Bin and Trash, undo and emptying |
 | `src-tauri/src/windows.rs`, `unix.rs` | Drives, rights and the file manager |

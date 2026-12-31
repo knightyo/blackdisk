@@ -84,6 +84,18 @@
         <p class="under" aria-live="polite"></p>
       </section>
 
+      <section class="safety" id="more">
+        <h2>More ways to get space back</h2>
+        <ul>
+          <li>{{icon copy}}<div><h3>Duplicates</h3><p>Finds files you have twice by comparing them byte for byte. You choose which one stays. Programs and games are left alone, because they need their copies.</p></div></li>
+          <li>{{icon clock}}<div><h3>Old and big files</h3><p>Shows your own large files that nobody touched for half a year, a year or longer.</p></div></li>
+          <li>{{icon app-window}}<div><h3>Games and apps, on Windows</h3><p>Everything that's installed, with the biggest on top. One button starts the program's own uninstaller.</p></div></li>
+          <li>{{icon git-compare}}<div><h3>Two scans on the rings</h3><p>Pick two dates. What grew turns orange, what shrank or disappeared turns blue.</p></div></li>
+          <li>{{icon mouse-pointer-click}}<div><h3>Open from Explorer, on Windows</h3><p>Right-click a folder or drive and open it in Blackdisk. On Windows 11 it's under Show more options.</p></div></li>
+          <li>{{icon bell}}<div><h3>A warning in time, on Windows</h3><p>Get a message when a drive is almost full. It's off until you turn it on, and needs about 1 MB of memory.</p></div></li>
+        </ul>
+      </section>
+
       <section class="speed" id="speed">
         <div class="top">
           <h2>A whole drive in 0.6&nbsp;seconds</h2>
@@ -101,7 +113,7 @@
             <div><dt>Parts of the table read at the same time</dt><dd>Up to 16</dd></div>
             <div><dt>Kept in memory for each file, next to its name</dt><dd>16 bytes</dd></div>
             <div><dt>Memory Blackdisk itself uses on Windows, with about a million files and folders open</dt><dd>About 50 MB</dd></div>
-            <div><dt>The whole download for Windows</dt><dd>1.7 MB</dd></div>
+            <div><dt>The whole download for Windows</dt><dd>1.8 MB</dd></div>
           </dl>
         </div>
       </section>
@@ -111,7 +123,7 @@
         <ul>
           <li>{{icon undo-2}}<div><h3>Deleting can be undone</h3><p>Things go to the Recycle Bin, or the Trash on Linux and Mac, and one click brings them back. Only emptying the bin is final, and Blackdisk asks before it does.</p></div></li>
           <li>{{icon lock}}<div><h3>Your system is off limits</h3><p>The folders and files of Windows, Linux or macOS have a lock and can't be deleted from the app.</p></div></li>
-          <li>{{icon hard-drive}}<div><h3>Your files stay on your PC</h3><p>It reads names and sizes, not what's inside your files. The only thing it goes online for is asking GitHub if there is a new version.</p></div></li>
+          <li>{{icon hard-drive}}<div><h3>Your files stay on your PC</h3><p>A scan reads names and sizes. Only when you look for duplicates does it read what's inside files, to compare them. The only thing it goes online for is asking GitHub if there is a new version.</p></div></li>
           <li>{{icon badge-check}}<div><h3>Updates are checked</h3><p>Every update is signed. One that was tampered with is refused.</p></div></li>
         </ul>
       </section>
@@ -119,7 +131,7 @@
       <section class="get" id="get">
         <h2>Find out where your space went</h2>
         <ul class="files">
-          <li><h3>Windows</h3><p>Windows 11, 1.7 MB</p><a class="btn main" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_x64-setup.exe">{{icon download}}Installer</a></li>
+          <li><h3>Windows</h3><p>Windows 11, 1.8 MB</p><a class="btn main" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_x64-setup.exe">{{icon download}}Installer</a></li>
           <li><h3>Linux</h3><p>Ubuntu, Debian and Mint, 2 MB</p><a class="btn main" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_0.1.3_amd64.deb">{{icon download}}.deb</a></li>
           <li><h3>Linux</h3><p>Other distributions, 79 MB</p><a class="btn main" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_0.1.3_amd64.AppImage">{{icon download}}AppImage</a></li>
           <li><h3>Mac</h3><p>First version, macOS 13 or newer, 5.3 MB</p><a class="btn main" href="https://github.com/knightyo/blackdisk/releases/download/v{{version}}/Blackdisk_{{version}}_universal.dmg">{{icon download}}.dmg</a></li>

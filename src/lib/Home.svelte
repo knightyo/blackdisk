@@ -34,6 +34,19 @@
       </div>
       <button class="btn" onclick={() => store.pickFolder()}>Choose</button>
     </div>
+    {#if store.options}
+      <div class="card options glass">
+        {#each [["menu", "pointer", "Open folders from Explorer", "Right-click a folder or drive. On Windows 11 it's under Show more options"], ["warning", "bell", "Warn me when a drive is almost full", "Checks every 10 minutes in the background, also when Blackdisk is closed"]] as [name, icon, title, why]}
+          <div>
+            <div>
+              <p class="name"><Icon name={icon} />{title}</p>
+              <p class="why">{why}</p>
+            </div>
+            <button class="switch" role="switch" aria-checked={store.options[name]} aria-label={title} onclick={() => store.setOption(name === "warning", !store.options[name])}><i></i></button>
+          </div>
+        {/each}
+      </div>
+    {/if}
     {#if !store.admin}
       <button class="admin" onclick={() => store.asAdmin()}><Icon name="shield" />{FASTER}</button>
     {/if}
@@ -78,6 +91,41 @@
     gap: 8px;
     color: var(--second);
   }
+  .options {
+    display: grid;
+    gap: 20px;
+  }
+  .options > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+  }
+  .switch {
+    flex: none;
+    width: 44px;
+    height: 24px;
+    padding: 4px;
+    border-radius: 12px;
+    background-color: var(--fill-h);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+  .switch i {
+    display: block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: transform 0.14s var(--ease);
+  }
+  .switch[aria-checked="true"] {
+    background-color: var(--fg);
+  }
+  .switch[aria-checked="true"] i {
+    transform: translateX(20px);
+    background: #141415;
+  }
+  .options .name,
   .folder .name {
     color: var(--fg);
   }

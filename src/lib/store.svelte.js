@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { folderOf, inside, last, size } from "./format.js";
 import { BIN, OS, SYSTEM } from "./os.js";
-import { prepare } from "./rings.js";
+import { prepare, prepareChange } from "./rings.js";
 
 const system = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -31,6 +31,17 @@ class Store {
   kind = $state(null);
   /** What is searched for in the biggest files */
   query = $state("");
+  /** How many months the biggest files should be untouched, 0 for all of them */
+  months = $state(0);
+  /** Two scans on the rings: `{ from, to, cur, fresh }` */
+  diff = $state.raw(null);
+  /** Files with the same content: `{ groups, count, spare }`, and how far looking for them is */
+  copies = $state.raw(null);
+  comparing = $state.raw(null);
+  /** The program that may be uninstalled */
+  leaving = $state.raw(null);
+  /** Settings of Windows: `{ menu, warning }` */
+  options = $state.raw(null);
   /** What the other screens showed, so they are there at once when you come back */
   lists = {};
   /** Open folders in the folder tree */
@@ -42,10 +53,15 @@ class Store {
   motion = $state(localStorage.motion ? localStorage.motion === "on" : !system.matches);
 
   total = $derived(this.basket.reduce((sum, b) => sum + b.size, 0));
+  /** A file of which every copy is about to go */
+  everyCopy = $derived(this.basket.length ? this.copies?.groups.find((g) => g.every((c) => this.binned(c.path)))?.[0].name : undefined);
 
   async start() {
     this.admin = await invoke("is_admin");
-    await Promise.all([this.loadDrives(), this.loadBin()]);
+    await Promise.all([this.loadDrives(), this.loadBin(), OS === "windows" && this.loadOptions()]);
+    // From a right-click in Explorer, or a warning
+    const path = await invoke("opened_with");
+    if (path) this.scanPath(path);
     // Without internet there is just no update
     invoke("find_update").then((v) => (this.update = v), () => {});
     // It may have been emptied somewhere else
@@ -65,6 +81,20 @@ class Store {
       this.say(String(error));
     }
     this.busy = false;
+  }
+
+  async loadOptions() {
+    const [menu, warning] = await invoke("options");
+    this.options = { menu, warning };
+  }
+
+  async setOption(warning, on) {
+    try {
+      await invoke("set_option", { warning, on });
+    } catch (error) {
+      this.say(String(error));
+    }
+    this.loadOptions();
   }
 
   async loadBin() {
@@ -114,7 +144,13 @@ class Store {
 
   async pickFolder() {
     const path = await invoke("pick_folder");
-    if (path) this.scan({ path, label: last(path), used: 0 });
+    if (path) this.scanPath(path);
+  }
+
+  /** A folder, or a drive when it is one */
+  scanPath(path) {
+    const d = this.drives.find((d) => d.root.toLowerCase() === path.toLowerCase());
+    this.scan(d ? { path: d.root, label: d.name, used: d.total - d.free } : { path, label: last(path), used: 0 });
   }
 
   async scan(source) {
@@ -124,6 +160,9 @@ class Store {
     this.cur = null;
     this.kind = null;
     this.query = "";
+    this.months = 0;
+    this.diff = null;
+    this.copies = null;
     this.opened = [0];
     this.places.clear();
     this.toast = null;
@@ -173,8 +212,62 @@ class Store {
   }
 
   up() {
+    if (this.view === "compare") {
+      const way = this.diff?.cur.trail;
+      if (way?.length > 1) this.openDiff(way[way.length - 2][0]);
+      return;
+    }
     const trail = this.cur?.trail;
     if (trail?.length > 1) this.open(trail[trail.length - 2][0]);
+  }
+
+  /** Puts two scans next to each other on the rings */
+  compare(from, to) {
+    return this.openDiff(0, { from, to, fresh: true });
+  }
+
+  async openDiff(id, pair = { from: this.diff.from, to: this.diff.to, fresh: false }) {
+    const ticket = (this.diffTicket = (this.diffTicket ?? 0) + 1);
+    try {
+      const view = await invoke("compare", { from: pair.from, to: pair.to, id });
+      if (ticket === this.diffTicket) this.diff = { ...pair, cur: prepareChange(view) };
+    } catch (error) {
+      this.say(String(error));
+    }
+  }
+
+  /** Keeps going while other screens are open */
+  async findCopies() {
+    if (this.comparing || this.busy) return;
+    this.comparing = { todo: 0, read: 0, found: 0 };
+    const progress = new Channel();
+    progress.onmessage = (step) => this.comparing && (this.comparing = step);
+    const { source } = this;
+    try {
+      const done = await invoke("find_copies", { progress });
+      const copies = await invoke("copies");
+      if (source === this.source) this.copies = copies;
+      if (done && this.view !== "copies") this.say(copies?.count ? `${size(copies.spare)} in duplicates found` : "No duplicates found");
+    } catch (error) {
+      if (source === this.source) this.say(String(error));
+    }
+    this.comparing = null;
+  }
+
+  askUninstall(program) {
+    this.leaving = program;
+    this.confirming = "uninstall";
+  }
+
+  async uninstall() {
+    const { key, id, name } = this.leaving;
+    this.confirming = null;
+    try {
+      await invoke("uninstall", { key, id });
+      this.say(`The uninstaller of ${name} is starting`);
+    } catch (error) {
+      this.say(String(error));
+    }
   }
 
   binned(path) {

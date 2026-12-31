@@ -2,6 +2,9 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { animate } from "motion";
   import { untrack } from "svelte";
+  import Apps from "./lib/Apps.svelte";
+  import Compare from "./lib/Compare.svelte";
+  import Copies from "./lib/Copies.svelte";
   import Disc from "./lib/Disc.svelte";
   import Growth from "./lib/Growth.svelte";
   import Files from "./lib/Files.svelte";
@@ -21,8 +24,10 @@
     ["tree", "tree", "Folder tree"],
     ["files", "files", "Biggest files"],
     ["types", "types", "File types"],
+    ["copies", "copy", "Duplicates"],
+    ...(OS === "windows" ? [["apps", "app", "Games and apps"]] : []),
   ];
-  const at = $derived(NAV.findIndex((n) => n[0] === store.view));
+  const at = $derived(NAV.findIndex((n) => n[0] === (store.view === "compare" ? "growth" : store.view)));
 
   store.start();
 
@@ -53,7 +58,7 @@
     // Keys that would open something of the browser underneath
     if (["F3", "F5", "F7"].includes(e.key) || ((OS === "mac" ? e.metaKey : e.ctrlKey) && "rpfgsoju".includes(e.key.toLowerCase()))) return e.preventDefault();
     if (e.key === "Escape") store.menu = null;
-    if (e.key === "Backspace" && store.view === "disc" && !store.confirming && !e.target.matches?.("input")) store.up();
+    if (e.key === "Backspace" && ["disc", "compare"].includes(store.view) && !store.confirming && !e.target.matches?.("input")) store.up();
   }
   const shut = () => (store.menu = null);
   const menuX = $derived(store.menu ? Math.min(store.menu.x, innerWidth - 220) : 0);
@@ -96,7 +101,7 @@
     <nav class="glass" aria-label="Views">
       {#if at >= 0}<span class="bubble" bind:this={bubble}></span>{/if}
       {#each NAV as [view, icon, label]}
-        <button aria-current={store.view === view} aria-label={label} disabled={!store.cur} onclick={() => ((store.kind = null), store.go(view))}>
+        <button aria-current={NAV[at]?.[0] === view} aria-label={label} disabled={!store.cur} onclick={() => ((store.kind = null), store.go(view))}>
           <Icon name={icon} /><span class="tip">{label}</span>
         </button>
       {/each}
@@ -112,7 +117,7 @@
   </div>
 
   <main>
-    {#if store.view === "home"}<Home />{:else if store.view === "disc"}<Disc />{:else if store.view === "growth"}<Growth />{:else if store.view === "tree"}<Tree />{:else if store.view === "files"}<Files />{:else}<Types />{/if}
+    {#if store.view === "home"}<Home />{:else if store.view === "disc"}<Disc />{:else if store.view === "growth"}<Growth />{:else if store.view === "compare"}<Compare />{:else if store.view === "copies"}<Copies />{:else if store.view === "apps"}<Apps />{:else if store.view === "tree"}<Tree />{:else if store.view === "files"}<Files />{:else}<Types />{/if}
   </main>
 
   <footer>
@@ -176,10 +181,19 @@
       <button class="btn del" onclick={() => store.emptyBin()}>Empty</button>
     </div>
   </dialog>
+{:else if store.confirming === "uninstall"}
+  <dialog class="glass float" {@attach modal} onclose={() => (store.confirming = null)}>
+    <h2>Uninstall {store.leaving.name}?</h2>
+    <p>This starts its own uninstaller. Some ask a few questions first, others begin right away, and Blackdisk can't undo it.</p>
+    <div class="answers">
+      <button class="btn" onclick={() => (store.confirming = null)}>Keep</button>
+      <button class="btn del" onclick={() => store.uninstall()}>Uninstall</button>
+    </div>
+  </dialog>
 {:else if store.confirming}
   <dialog class="glass float" {@attach modal} onclose={() => (store.confirming = null)}>
     <h2>Delete {store.basket.length > 1 ? `${store.basket.length} items` : store.basket[0]?.name}?</h2>
-    <p>{size(store.total)} will move to the {BIN}. You can undo it right after, and the space comes back once you empty it.</p>
+    <p>{size(store.total)} will move to the {BIN}. You can undo it right after, and the space comes back once you empty it.{#if store.everyCopy} <b>Every copy of {store.everyCopy} is in here.</b>{/if}</p>
     <ul class="scroll">
       {#each store.basket as b (b.id)}<li title={b.path}><span class="cut">{b.name}</span><span class="num">{size(b.size)}</span></li>{/each}
     </ul>

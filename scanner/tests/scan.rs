@@ -1,4 +1,4 @@
-use scanner::{Progress, Snapshot, Tree, scan};
+use scanner::{Changes, Progress, Search, Snapshot, Tree, scan, twins};
 use std::fs;
 use std::path::PathBuf;
 
@@ -143,7 +143,7 @@ fn growth_is_found_where_it_happened() {
     assert_eq!(grown(&before, &after), all);
 
     // It survives being saved, and follows deletes
-    let before = Snapshot::from_bytes(before.bytes().to_vec()).unwrap();
+    let before = Snapshot::from_bytes(&before.bytes()).unwrap();
     assert_eq!(before.total() >> 20, 56);
     let game = find(&after, &["game"]);
     let removed = after.remove(game);
@@ -169,15 +169,107 @@ fn damaged_snapshots_are_refused() {
     let f = Folder::new("damaged");
     f.file("a.bin", 3 * MB);
     let tree = f.scan();
-    let good = Snapshot::take(&tree).bytes().to_vec();
-    assert_eq!(good.len(), 16 + 12);
-    assert!(Snapshot::from_bytes(Vec::new()).is_none());
-    assert!(Snapshot::from_bytes(b"STGSIZE1".to_vec()).is_none());
-    assert!(Snapshot::from_bytes(good[..good.len() - 1].to_vec()).is_none());
-    // Right length but nonsense inside: any answer is fine, a crash isn't
-    let mut bad = good;
-    bad[8..].fill(0xFF);
-    Snapshot::from_bytes(bad).unwrap().grown(&tree);
+    let good = Snapshot::take(&tree).bytes();
+    assert_eq!(good.len(), 16 + 10 + 5);
+    assert!(Snapshot::has_names(&good));
+    assert!(Snapshot::from_bytes(&[]).is_none());
+    assert!(Snapshot::from_bytes(b"STGSIZE1").is_none());
+    assert!(Snapshot::from_bytes(&good[..good.len() - 1]).is_none());
+    // Nonsense inside: any answer is fine, a crash isn't
+    f.file("a/b/c.bin", 3 * MB).file("a/d.bin", 2 * MB).file("e/f.bin", 2 * MB);
+    let good = Snapshot::take(&f.scan()).bytes();
+    for at in 0..good.len() {
+        for value in [0, 1, 0x7F, 0xFF] {
+            let mut bad = good.clone();
+            bad[at] = value;
+            if let Some(s) = Snapshot::from_bytes(&bad) {
+                s.grown(&tree);
+                let c = Changes::between(&s, &Snapshot::take(&tree));
+                assert!(c[0].weight >= c[0].now.max(c[0].was));
+            }
+        }
+    }
+}
+
+/// How scans were saved before they had names: a code for each path, then the sizes.
+#[test]
+fn scans_without_names_still_show_growth() {
+    let f = Folder::new("nameless");
+    f.file("a/b.bin", 3 * MB).file("c.bin", 2 * MB);
+    let code = |path: &[&str]| path.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, part| format!("\\{part}").bytes().fold(h, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3)));
+    let mut all = [(code(&["a"]), 3), (code(&["a", "b.bin"]), 3), (code(&["c.bin"]), 2)];
+    all.sort();
+    let mut bytes = [&b"STGSIZE1"[..], &(5 * MB as u64).to_le_bytes()].concat();
+    bytes.extend(all.iter().flat_map(|e| e.0.to_le_bytes()));
+    bytes.extend(all.iter().flat_map(|e| ((e.1 * MB) as f32).to_le_bytes()));
+    assert!(!Snapshot::has_names(&bytes));
+    let before = Snapshot::from_bytes(&bytes).unwrap();
+    assert_eq!(grown(&before, &f.scan()), []);
+    f.file("a/b.bin", 23 * MB);
+    assert_eq!(grown(&before, &f.scan()), [("/a/b.bin".into(), 20, false)]);
+}
+
+#[test]
+fn two_scans_are_laid_next_to_each_other() {
+    let f = Folder::new("changes");
+    f.file("games/old/data.pak", 30 * MB).file("films/a.mkv", 20 * MB).file("films/small.txt", 1000).file("same.bin", 5 * MB);
+    let before = Snapshot::from_bytes(&Snapshot::take(&f.scan()).bytes()).unwrap();
+    fs::remove_dir_all(f.0.join("games/old")).unwrap();
+    f.file("games/new/data.pak", 40 * MB).file("films/a.mkv", 8 * MB);
+    let after = Snapshot::take(&f.scan());
+    let c = Changes::between(&before, &after);
+    let at = |path: &str| {
+        let id = c.find(path.split('/')).unwrap_or_else(|| panic!("{path} is missing"));
+        assert_eq!(c.trail(id).iter().skip(1).map(|&n| c[n].name.as_str()).collect::<Vec<_>>().join("/"), path);
+        (c[id].was >> 20, c[id].now >> 20, c[id].weight >> 20, c[id].dir)
+    };
+    assert_eq!(at("games"), (30, 40, 70, true));
+    assert_eq!(at("games/old/data.pak"), (30, 0, 30, false));
+    assert_eq!(at("games/new"), (0, 40, 40, true));
+    assert_eq!(at("films/a.mkv"), (20, 8, 20, false));
+    assert_eq!(at("same.bin"), (5, 5, 5, false));
+    assert_eq!((c[0].was >> 20, c[0].now >> 20, c[0].weight >> 20), (55, 53, 95));
+    assert!(c.find(["films", "small.txt"].into_iter()).is_none());
+    // The other way around everything is turned around too
+    let back = Changes::between(&after, &before);
+    assert_eq!((back[0].was, back[0].now, back[0].weight), (c[0].now, c[0].was, c[0].weight));
+}
+
+#[test]
+fn only_files_with_the_same_content_are_twins() {
+    let f = Folder::new("twins");
+    let film: Vec<u8> = (0..5 * MB as u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
+    let write = |name: &str, content: &[u8]| {
+        f.file(name, 0);
+        fs::write(f.0.join(name), content).unwrap();
+    };
+    write("film.mkv", &film);
+    write("copy/film (1).mkv", &film);
+    write("copy/again.bin", &film);
+    // One byte is different, in a place that isn't looked at first
+    let mut other = film.clone();
+    other[3 * MB + 17] ^= 1;
+    write("almost.mkv", &other);
+    write("almost too.mkv", &other);
+    write("shorter.mkv", &film[..film.len() - 1]);
+    write("tiny1.txt", b"hello");
+    write("tiny2.txt", b"hello");
+    write("empty1", b"");
+    write("empty2", b"");
+    let ids = ["film.mkv", "copy/film (1).mkv", "copy/again.bin", "almost.mkv", "almost too.mkv", "shorter.mkv", "tiny1.txt", "tiny2.txt", "empty1", "empty2", "missing"];
+    let group = || vec![ids.iter().enumerate().map(|(i, n)| (i as u32, f.0.join(n).to_str().unwrap().to_string())).collect::<Vec<_>>()];
+    for threads in [1, 4] {
+        let search = Search::default();
+        let mut found: Vec<Vec<u32>> = twins(group(), threads, &search).unwrap().iter().map(|g| g.iter().map(|t| t.id).collect()).collect();
+        found.sort();
+        assert_eq!(found, [vec![0, 1, 2], vec![3, 4], vec![6, 7]]);
+        let n = |a: &std::sync::atomic::AtomicU64| a.load(std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(n(&search.read), n(&search.todo), "the bar ends at the end");
+        assert_eq!(n(&search.found), 3 * film.len() as u64 + 5);
+    }
+    let stopped = Search { cancel: true.into(), ..Default::default() };
+    assert!(twins(group(), 2, &stopped).is_none());
+    assert!(twins(Vec::new(), 4, &Search::default()).unwrap().is_empty());
 }
 
 #[test]

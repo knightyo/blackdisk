@@ -122,6 +122,11 @@ impl Tree {
         (id as usize) < self.nodes.len()
     }
 
+    /// Still there: neither it nor a folder it is in was deleted.
+    pub fn exists(&self, id: u32) -> bool {
+        self.contains(id) && (self.gone.is_empty() || !self.trail(id).iter().any(|n| self.gone.contains(n)))
+    }
+
     pub fn name(&self, id: u32) -> &str {
         let at = self.nodes[id as usize].name as usize;
         let len = u16::from_le_bytes([self.names[at], self.names[at + 1]]) as usize;

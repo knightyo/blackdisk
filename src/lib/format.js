@@ -25,6 +25,12 @@ export function when(time) {
   return `${day} ${clock}`;
 }
 
+/** Seconds since 1970 as "22 Dec 2024". */
+export const day = (time) => new Date(time * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+/** A difference: "+1.2 GB", "−300 MB" or "0 B" */
+export const signed = (bytes) => `${bytes > 0 ? "+" : bytes < 0 ? "−" : ""}${size(Math.abs(bytes))}`;
+
 /** Between the parts of a path */
 let sep = "\\";
 export const pathsWith = (s) => (sep = s);

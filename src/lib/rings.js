@@ -23,8 +23,11 @@ const WHITE = [255, 255, 255];
 const GREY = [88, 88, 92];
 export const DIM = mix(GREY, INK, 0.3);
 
-/** Gives every slice its place on the circle, its path and its color. */
-export function prepare(view) {
+/** Colors for two scans next to each other */
+export const TONES = { more: PALETTE[0], less: [124, 164, 196], same: [74, 74, 78] };
+
+/** Gives every slice its place on the circle and its path. */
+function lay(view) {
   const root = view.slice;
   const map = new Map();
   const place = (n, parent, a, b, depth, path) => {
@@ -41,6 +44,25 @@ export function prepare(view) {
     n.restEnd = n.size ? x + (b - a) * (n.rest[1] / n.size) : x;
   };
   place(root, null, 0, 1, 0, view.path);
+  return { ...view, root, map };
+}
+
+/** The same for two scans, colored by how much each thing changed. */
+export function prepareChange(view) {
+  const laid = lay(view);
+  for (const n of laid.map.values()) {
+    const by = (n.now - n.was) / Math.max(1, n.now, n.was);
+    // A small change can be seen too, but what is new or gone stands out
+    n.color = Math.abs(by) < 0.005 ? TONES.same : mix(TONES.same, by > 0 ? TONES.more : TONES.less, 0.3 + 0.7 * Math.sqrt(Math.abs(by)));
+    if (n.depth > 1) n.color = mix(n.color, INK, 0.07 * (n.depth - 1));
+  }
+  return laid;
+}
+
+/** The same for a folder, with a color for each big part of it. */
+export function prepare(view) {
+  const laid = lay(view);
+  const { root } = laid;
 
   // When one folder holds nearly everything, color what is inside that one
   let heart = root;
@@ -57,7 +79,7 @@ export function prepare(view) {
       else if (k !== heart && !k.color) paint(k, DIM, 0, i);
     });
   }
-  return { ...view, root, heart, map };
+  return { ...laid, heart };
 }
 
 const under = (n, top) => {

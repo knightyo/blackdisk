@@ -1,18 +1,28 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod apps;
 #[cfg_attr(unix, path = "trash.rs")]
 mod bin;
+mod find;
 #[cfg(target_os = "linux")]
 mod helper;
 mod history;
+#[cfg(windows)]
+mod menu;
+mod mine;
 mod protect;
+#[cfg(windows)]
+mod registry;
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(unix, path = "unix.rs")]
 mod system;
+#[cfg(windows)]
+mod watch;
 
 use history::History;
 use protect::is_protected;
-use scanner::{Progress, SEP, Snapshot, Tree};
+use scanner::{Progress, SEP, Search, Snapshot, Tree, Twin};
 use serde::Serialize;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -37,12 +47,17 @@ struct Session {
     /// Earlier scans of the same place, and when this one was
     history: Option<History>,
     time: u64,
+    /// Files with the same content, once someone looked for them
+    copies: Option<Vec<Vec<Twin>>>,
+    /// Folders of programs whose uninstaller was started
+    leaving: Vec<u32>,
 }
 
 #[derive(Default)]
 struct App {
     session: Mutex<Option<Session>>,
     progress: Mutex<Arc<Progress>>,
+    search: Mutex<Arc<Search>>,
     /// A newer version that was found
     update: Mutex<Option<Update>>,
 }
@@ -244,6 +259,7 @@ async fn scan(_window: tauri::Window, app: State<'_, App>, root: String, progres
         current.cancel.store(true, Relaxed);
         *current = state.clone();
     }
+    find::cancel_copies(app.clone());
     // The old tree goes first, so two never sit in memory together
     *app.session() = None;
     let folder = root.clone();
@@ -278,7 +294,7 @@ async fn scan(_window: tauri::Window, app: State<'_, App>, root: String, progres
     if let Some(history) = history.clone() {
         std::thread::spawn(move || history.save(time, &snapshot));
     }
-    *app.session() = Some(Session { tree, capacity, undo: Vec::new(), history, time });
+    *app.session() = Some(Session { tree, capacity, undo: Vec::new(), history, time, copies: None, leaving: Vec::new() });
     #[cfg(windows)]
     system::check_memory(&_window, false);
     Ok(true)
@@ -471,6 +487,67 @@ fn forget_emptied(tree: &mut Tree, bins: Vec<u32>) {
     }
 }
 
+/// The programs on this PC, and whether one that was scanned is gone now.
+#[cfg(windows)]
+#[tauri::command(async)]
+fn installed(app: State<App>) -> (Vec<apps::Installed>, bool) {
+    let mut guard = app.session();
+    let Some(s) = guard.as_mut() else { return (apps::list(None), false) };
+    let mut gone = false;
+    for id in std::mem::take(&mut s.leaving) {
+        if !s.tree.exists(id) {
+            continue;
+        }
+        if std::fs::symlink_metadata(s.tree.path(id)).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            s.tree.remove(id);
+            gone = true;
+        } else {
+            s.leaving.push(id);
+        }
+    }
+    (apps::list(Some(&s.tree)), gone)
+}
+
+/// Starts the uninstaller of a program.
+#[cfg(windows)]
+#[tauri::command(async)]
+fn uninstall(app: State<App>, key: String, id: Option<u32>) -> Reply<()> {
+    apps::uninstall(&key)?;
+    if let Some(s) = app.session().as_mut()
+        && let Some(id) = id.filter(|&id| s.tree.contains(id) && !s.leaving.contains(&id))
+    {
+        s.leaving.push(id);
+    }
+    Ok(())
+}
+
+/// Whether the right-click option and the warning for a full drive are on.
+#[cfg(windows)]
+#[tauri::command(async)]
+fn options() -> (bool, bool) {
+    (menu::is_on(), watch::is_on())
+}
+
+#[cfg(windows)]
+#[tauri::command(async)]
+fn set_option(warning: bool, on: bool) -> Reply<()> {
+    if warning { watch::turn(on) } else { menu::turn(on) }
+}
+
+/// The folder this app was opened with, from a right-click or a warning.
+fn start_folder() -> Option<String> {
+    let given = std::env::args().skip(1).find(|a| !a.starts_with("--"))?;
+    // `"C:\"` arrives as `C:"`, because that `\` belongs to the quote
+    let given = given.strip_suffix('"').map_or(given.clone(), |g| format!("{g}{SEP}"));
+    let path = std::path::absolute(given).ok()?;
+    path.is_dir().then(|| path.to_str().map(String::from)).flatten()
+}
+
+#[tauri::command]
+fn opened_with() -> Option<String> {
+    start_folder()
+}
+
 #[tauri::command(async)]
 fn reveal(app: State<App>, id: u32) -> Reply<()> {
     let path = app.read(|s| s.tree.contains(id).then(|| s.tree.path(id)))?.ok_or("Not found.")?;
@@ -522,9 +599,18 @@ fn restart_as_admin(handle: AppHandle) {
 fn main() {
     #[cfg(target_os = "linux")]
     helper::take_over();
+    #[cfg(windows)]
+    if std::env::args().any(|a| a == watch::FLAG) {
+        return watch::run();
+    }
     if !system::before_window() {
         return;
     }
+    #[cfg(windows)]
+    std::thread::spawn(|| {
+        menu::start();
+        watch::start();
+    });
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(App::default())
@@ -534,7 +620,42 @@ fn main() {
                 system::check_memory(_window, *focused);
             }
         })
-        .invoke_handler(tauri::generate_handler![drives, pick_folder, scan, cancel_scan, view, children, largest_files, kinds, growth, recycle, undo, bin_content, open_bin, empty_bin, reveal, find_update, install_update, is_admin, restart_as_admin])
+        .invoke_handler(tauri::generate_handler![
+            drives,
+            pick_folder,
+            opened_with,
+            scan,
+            cancel_scan,
+            view,
+            children,
+            largest_files,
+            kinds,
+            growth,
+            find::old_files,
+            find::find_copies,
+            find::cancel_copies,
+            find::copies,
+            find::compare_times,
+            find::compare,
+            #[cfg(windows)]
+            installed,
+            #[cfg(windows)]
+            uninstall,
+            #[cfg(windows)]
+            options,
+            #[cfg(windows)]
+            set_option,
+            recycle,
+            undo,
+            bin_content,
+            open_bin,
+            empty_bin,
+            reveal,
+            find_update,
+            install_update,
+            is_admin,
+            restart_as_admin
+        ])
         .run(tauri::generate_context!())
         .expect("the window could not be opened");
 }

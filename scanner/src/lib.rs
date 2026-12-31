@@ -12,6 +12,7 @@ mod mft;
 mod send;
 mod snapshot;
 mod tree;
+mod twins;
 
 #[cfg(all(unix, not(target_os = "macos")))]
 pub use ext4::{is_fast, scan as scan_fast};
@@ -20,8 +21,9 @@ pub use list::{Mount, mounts};
 #[cfg(windows)]
 pub use mft::{scan as scan_fast, scan_volume};
 pub use send::{receive, send, send_progress};
-pub use snapshot::{Grown, Snapshot, WORTH};
+pub use snapshot::{Changes, Grown, Snapshot, WORTH};
 pub use tree::{NONE, Removed, Tree};
+pub use twins::{Search, Twin, twins};
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Condvar, Mutex};

@@ -48,7 +48,14 @@ impl History {
     }
 
     pub fn load(&self, time: u64) -> Option<Snapshot> {
-        Snapshot::from_bytes(std::fs::read(self.file(time)).ok()?)
+        Snapshot::from_bytes(&std::fs::read(self.file(time)).ok()?)
+    }
+
+    /// Whether a scan can be drawn. Those from before version 0.1.5 have no names.
+    pub fn has_names(&self, time: u64) -> bool {
+        use std::io::Read;
+        let mut start = [0; 8];
+        std::fs::File::open(self.file(time)).and_then(|mut f| f.read_exact(&mut start)).is_ok() && Snapshot::has_names(&start)
     }
 
     pub fn save(&self, time: u64, snapshot: &Snapshot) {
@@ -119,13 +126,14 @@ mod tests {
         let history = History { folder: folder.clone(), key: "k".into() };
         let other = History { folder: folder.clone(), key: "other".into() };
         assert!(history.times().is_empty() && history.load(5).is_none());
-        let empty = || Snapshot::from_bytes([&b"STGSIZE1"[..], &7u64.to_le_bytes()].concat()).unwrap();
+        let empty = || Snapshot::from_bytes(&[&b"STGSIZE1"[..], &7u64.to_le_bytes()].concat()).unwrap();
         for time in [100 * DAY, 101 * DAY, 101 * DAY + 5] {
             history.save(time, &empty());
         }
         other.save(3, &empty());
         assert_eq!(history.times(), [101 * DAY + 5, 101 * DAY, 100 * DAY]);
         assert_eq!(history.load(100 * DAY).unwrap().total(), 7);
+        assert!(history.has_names(100 * DAY) && !history.has_names(99 * DAY));
         assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 4, "no half files left");
         std::fs::remove_dir_all(folder).unwrap();
     }

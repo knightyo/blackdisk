@@ -2,13 +2,17 @@
 
 use crate::Drive;
 use std::path::PathBuf;
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, GetLastError, HANDLE};
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION_TYPE, TOKEN_QUERY, TokenElevationType, TokenElevationTypeLimited};
-use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
+use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW, OPEN_EXISTING};
+use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize, IDispatch, IServiceProvider};
+use windows::Win32::System::IO::DeviceIoControl;
+use windows::Win32::System::Ioctl::{DEVICE_SEEK_PENALTY_DESCRIPTOR, IOCTL_STORAGE_QUERY_PROPERTY, PropertyStandardQuery, STORAGE_PROPERTY_QUERY, StorageDeviceSeekPenaltyProperty};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
-use windows::Win32::UI::Shell::{IsUserAnAdmin, ShellExecuteW};
+use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::Shell::{IShellBrowser, IShellDispatch2, IShellFolderViewDual, IShellWindows, IsUserAnAdmin, SID_STopLevelBrowser, SVGIO_BACKGROUND, SWC_DESKTOP, SWFO_NEEDDISPATCH, ShellExecuteW, ShellWindows};
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_SHOWNORMAL};
-use windows_core::{HSTRING, PCWSTR, w};
+use windows_core::{BSTR, HSTRING, Interface, PCWSTR, w};
 
 fn wide_text(buffer: &[u16]) -> String {
     String::from_utf16_lossy(buffer.split(|&c| c == 0).next().unwrap_or_default())
@@ -47,6 +51,29 @@ pub fn is_drive(root: &str) -> bool {
     root.len() <= 3
 }
 
+/// A drive inside the PC, not a USB stick.
+pub fn is_built_in(root: &str) -> bool {
+    // SAFETY: the text outlives the call. 3 = fixed
+    unsafe { GetDriveTypeW(&HSTRING::from(root)) == 3 }
+}
+
+/// How many files to read at the same time: a disk that turns only gets slower from more
+/// than one, and so may a drive that doesn't say what it is.
+pub fn readers(path: &str) -> usize {
+    let Some(drive) = path.get(..2).filter(|d| d.ends_with(':')) else { return 1 };
+    let query = STORAGE_PROPERTY_QUERY { PropertyId: StorageDeviceSeekPenaltyProperty, QueryType: PropertyStandardQuery, ..Default::default() };
+    let (mut answer, mut got) = (DEVICE_SEEK_PENALTY_DESCRIPTOR::default(), 0);
+    // SAFETY: the sizes match both structs, and the handle is closed. Asking for no access
+    // at all is enough for this question.
+    let answered = unsafe {
+        let Ok(device) = CreateFileW(&HSTRING::from(format!(r"\\.\{drive}")), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None) else { return 1 };
+        let answered = DeviceIoControl(device, IOCTL_STORAGE_QUERY_PROPERTY, Some((&raw const query).cast()), size_of_val(&query) as u32, Some((&raw mut answer).cast()), size_of_val(&answer) as u32, Some(&mut got), None);
+        let _ = CloseHandle(device);
+        answered.is_ok()
+    };
+    if answered && !answer.IncursSeekPenalty { 4 } else { 1 }
+}
+
 /// Tells two USB sticks apart that both get the letter E.
 pub fn serial(root: &str) -> u32 {
     let Some(drive) = root.get(..2).filter(|d| d.ends_with(':')) else { return 0 };
@@ -69,10 +96,58 @@ pub fn is_admin() -> bool {
 /// Opens a second copy with administrator rights. False when the user said no.
 pub fn ask_for_access() -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
+    // The folder it was opened with goes along
+    let folder = crate::start_folder().map_or_else(String::new, |f| quoted(&f));
     // SAFETY: all strings are zero-terminated and outlive the call.
-    let opened = unsafe { ShellExecuteW(None, w!("runas"), &HSTRING::from(exe.as_os_str()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    let opened = unsafe { ShellExecuteW(None, w!("runas"), &HSTRING::from(exe.as_os_str()), &HSTRING::from(folder), PCWSTR::null(), SW_SHOWNORMAL) };
     // Values up to 32 mean it failed or the user said no
     opened.0 as usize > 32
+}
+
+/// A path as one argument: a `\` before the closing quote would swallow it.
+pub fn quoted(path: &str) -> String {
+    format!("\"{path}{}\"", if path.ends_with('\\') { "\\" } else { "" })
+}
+
+/// Starts another program. Without `keep_rights` it never gets the administrator rights
+/// this app may have.
+pub fn open(program: &str, args: &str, keep_rights: bool) -> Result<(), String> {
+    if is_admin() && !keep_rights {
+        let (program, args) = (program.to_string(), args.to_string());
+        let opened = std::thread::spawn(move || {
+            // SAFETY: paired with CoUninitialize on the same thread.
+            unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok()?;
+            let opened = open_from_explorer(&program, &args);
+            unsafe { CoUninitialize() };
+            opened
+        });
+        return opened.join().map_err(|_| "Windows did not respond.".to_string())?.map_err(|e| e.message());
+    }
+    // SAFETY: all strings are zero-terminated and outlive the call.
+    unsafe {
+        let opened = ShellExecuteW(None, PCWSTR::null(), &HSTRING::from(program), &HSTRING::from(args), PCWSTR::null(), SW_SHOWNORMAL);
+        if opened.0 as usize > 32 {
+            Ok(())
+        } else if GetLastError() == ERROR_CANCELLED {
+            Err("It was not started.".into())
+        } else {
+            Err("It can't be started.".into())
+        }
+    }
+}
+
+/// Lets Explorer start it, which has the normal rights of the person who is signed in.
+fn open_from_explorer(program: &str, args: &str) -> windows_core::Result<()> {
+    // SAFETY: plain COM calls on this thread; every pointer lives through its call.
+    unsafe {
+        let windows: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER)?;
+        let mut window = 0;
+        let desktop = windows.FindWindowSW(&VARIANT::from(0i32), &VARIANT::default(), SWC_DESKTOP, &mut window, SWFO_NEEDDISPATCH)?;
+        let browser: IShellBrowser = desktop.cast::<IServiceProvider>()?.QueryService(&SID_STopLevelBrowser)?;
+        let background: IDispatch = browser.QueryActiveShellView()?.GetItemObject(SVGIO_BACKGROUND)?;
+        let explorer: IShellDispatch2 = background.cast::<IShellFolderViewDual>()?.Application()?.cast()?;
+        explorer.ShellExecute(&BSTR::from(program), &VARIANT::from(BSTR::from(args)), &VARIANT::default(), &VARIANT::default(), &VARIANT::from(SW_SHOWNORMAL.0))
+    }
 }
 
 /// Whether this account can become administrator by just clicking Yes. For others
@@ -165,4 +240,36 @@ pub fn reveal(path: &str) -> Result<(), String> {
     // Explorer reads this argument in its own way, so it is passed untouched.
     // A quote can't be part of a Windows path.
     std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{path}\"")).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[ignore = "needs Explorer, which isn't there on every test machine"]
+    fn explorer_starts_programs_for_us() {
+        let base = std::env::temp_dir().join(format!("blackdisk test {}", std::process::id()));
+        let (script, made) = (base.with_extension("vbs"), base.with_extension("txt"));
+        std::fs::write(&script, format!("CreateObject(\"Scripting.FileSystemObject\").CreateTextFile \"{}\"", made.display())).unwrap();
+        let args = super::quoted(script.to_str().unwrap());
+        std::thread::spawn(move || {
+            // SAFETY: a new thread that ends right after.
+            unsafe { super::CoInitializeEx(None, super::COINIT_APARTMENTTHREADED) }.unwrap();
+            super::open_from_explorer("wscript.exe", &args).unwrap();
+        })
+        .join()
+        .unwrap();
+        let there = (0..50).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            made.exists()
+        });
+        let _ = (std::fs::remove_file(&script), std::fs::remove_file(&made));
+        assert!(there);
+    }
+
+    #[test]
+    fn drives_say_how_they_want_to_be_read() {
+        println!("C: is read by {}", super::readers(r"C:\Users"));
+        assert_eq!(super::readers(r"\\server\share"), 1);
+        assert!(super::is_built_in("C:\\"));
+    }
 }

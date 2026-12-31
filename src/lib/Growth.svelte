@@ -2,7 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import AddButton from "./AddButton.svelte";
   import Icon from "./Icon.svelte";
-  import { folderOf, size, when } from "./format.js";
+  import { folderOf, signed, size, when } from "./format.js";
   import { REVEAL } from "./os.js";
   import { grab, keep, store } from "./store.svelte.js";
 
@@ -24,7 +24,7 @@
   <div class="tools">
     <h2>What grew</h2>
     {#if found?.since}
-      <p class="num"><b>{net < 0 ? "−" : "+"}{size(Math.abs(net))}</b> in total since</p>
+      <p class="num"><b>{signed(net)}</b> in total since</p>
       <label class="pick">
         <select aria-label="Compare with the scan from" value={found.since} onchange={(e) => (since = +e.currentTarget.value)}>
           {#each found.times as t (t)}<option value={t}>{when(t)}</option>{/each}
@@ -32,6 +32,7 @@
         <Icon name="caret" />
       </label>
     {/if}
+    {#if found}<button class="btn" onclick={() => store.go("compare")}><Icon name="compare" />Compare two scans</button>{/if}
   </div>
   <div class="scroll list" {@attach keep("growth")}>
     {#each found?.rows ?? [] as it (`${it.id} ${it.spread}`)}
@@ -61,37 +62,6 @@
   .tools b {
     color: var(--fg);
   }
-  .pick {
-    position: relative;
-    display: flex;
-    align-items: center;
-    color: var(--muted);
-  }
-  .pick :global(svg) {
-    position: absolute;
-    right: 12px;
-    transform: rotate(90deg);
-    pointer-events: none;
-  }
-  select {
-    appearance: none;
-    height: 40px;
-    padding: 0 40px 0 16px;
-    border: 0;
-    border-radius: 12px;
-    background-color: var(--fill);
-    box-shadow: inset 0 0 0 1px var(--hair), inset 0 1px 0 rgb(255 255 255 / 0.1);
-    color: var(--fg);
-    font: inherit;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  select:hover {
-    background-color: var(--fill-h);
-  }
-  option {
-    background: #1c1c1e;
-  }
   .list {
     flex: 1;
     padding: 0 8px 8px;
@@ -103,14 +73,6 @@
   }
   .ico {
     color: var(--muted);
-  }
-  .path {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--muted);
-    font-size: 12px;
-    line-height: 16px;
   }
   .by {
     font-weight: 500;
