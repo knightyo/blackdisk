@@ -15,13 +15,13 @@ export const number = (n) => n.toLocaleString("en-US");
 export const files = (n) => `${number(n)} ${n === 1 ? "file" : "files"}`;
 export const percent = (x) => x > 0 && x < 0.0005 ? "<0.1%" : `${(x * 100).toLocaleString("en-US", { maximumFractionDigits: x < 0.1 ? 1 : 0 })}%`;
 
-/** Seconds since 1970 as "yesterday 14:20" or "Mon 22 Dec 14:20". */
-export function when(time) {
+/** Seconds since 1970 as "yesterday 14:20" or "Mon 22 Dec 14:20", without the "Mon" when there is little room. */
+export function when(time, short = false) {
   const date = new Date(time * 1000);
   const midnight = new Date().setHours(0, 0, 0, 0);
   const clock = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   const days = Math.ceil((midnight - date) / 864e5);
-  const day = days <= 0 ? "today" : days === 1 ? "yesterday" : date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
+  const day = days <= 0 ? "today" : days === 1 ? "yesterday" : date.toLocaleDateString("en-GB", { weekday: short ? undefined : "short", day: "numeric", month: "short" }).replace(",", "");
   return `${day} ${clock}`;
 }
 

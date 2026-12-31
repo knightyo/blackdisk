@@ -73,7 +73,7 @@
             {#each [["From", diff.from], ["To", diff.to]] as [label, chosen], i}
               <label class="pick">
                 <select aria-label={label} value={chosen} onchange={(e) => (i ? choose(diff.from, +e.currentTarget.value) : choose(+e.currentTarget.value, diff.to))}>
-                  {#each times ?? [] as t (t)}<option value={t} disabled={t === (i ? diff.from : diff.to)}>{when(t)}</option>{/each}
+                  {#each times ?? [] as t (t)}<option value={t} disabled={t === (i ? diff.from : diff.to)}>{when(t, true)}</option>{/each}
                 </select>
                 <Icon name="caret" />
               </label>
@@ -110,13 +110,14 @@
 <style>
   .pair {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    /* Next to each other only where a whole date fits */
+    grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
     gap: 8px;
     margin-top: 12px;
   }
   .pair select {
     width: 100%;
-    padding: 0 32px 0 12px;
+    padding: 0 28px 0 12px;
   }
   .legend {
     display: flex;
